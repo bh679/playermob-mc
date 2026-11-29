@@ -1541,9 +1541,9 @@
         "Other mods can add their own totems and rules for mobs to follow"
       ],
       "date": "2026-11-29",
-      "released": false,
-      "released_in": null,
-      "released_at": null
+      "released": true,
+      "released_in": "v0.136.0",
+      "released_at": "2026-11-29T13:23:09Z"
     }
   ]
 }
