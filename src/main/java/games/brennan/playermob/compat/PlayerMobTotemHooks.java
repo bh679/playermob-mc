@@ -23,6 +23,8 @@ import java.util.function.ToIntFunction;
  *       Default: always.</li>
  *   <li><b>{@link TotemObserver}</b>: the mob gave a gift, opened a container, or finished eating
  *       (PlayerMob eats without {@code startUsingItem}, so the vanilla use-item events never fire).</li>
+ *   <li><b>{@link RuleKeeper}</b>: a rule the mob is under (from a totem it holds, say) that it keeps:
+ *       food it won't eat, chests it won't open, a vow not to hurt anything. Default: no rules.</li>
  * </ul>
  *
  * <p>Same shape as {@link PlayerMobPickupHooks}: replaced once at boot from inside the consumer's
@@ -52,6 +54,50 @@ public final class PlayerMobTotemHooks {
         default void onOpenedContainer(LivingEntity mob, BlockPos pos) {}
 
         default void onAte(LivingEntity mob, ItemStack food) {}
+    }
+
+    /** Rules the mob keeps. Each answers whether it may; every method defaults to yes. */
+    public interface RuleKeeper {
+        default boolean mayEat(LivingEntity mob, ItemStack food) { return true; }
+
+        default boolean mayOpenContainers(LivingEntity mob) { return true; }
+
+        default boolean mayHurt(LivingEntity mob) { return true; }
+    }
+
+    private static final RuleKeeper NO_RULES = new RuleKeeper() {};
+    private static volatile RuleKeeper ruleKeeper = NO_RULES;
+
+    /** Install the rule keeper. Called once during loader boot by a consuming mod. */
+    public static void installRuleKeeper(RuleKeeper newKeeper) {
+        ruleKeeper = newKeeper == null ? NO_RULES : newKeeper;
+    }
+
+    public static boolean mayEat(LivingEntity mob, ItemStack food) {
+        try {
+            return ruleKeeper.mayEat(mob, food);
+        } catch (Throwable t) {
+            LOGGER.warn("[playermob] rule keeper threw on eating; allowing", t);
+            return true;
+        }
+    }
+
+    public static boolean mayOpenContainers(LivingEntity mob) {
+        try {
+            return ruleKeeper.mayOpenContainers(mob);
+        } catch (Throwable t) {
+            LOGGER.warn("[playermob] rule keeper threw on containers; allowing", t);
+            return true;
+        }
+    }
+
+    public static boolean mayHurt(LivingEntity mob) {
+        try {
+            return ruleKeeper.mayHurt(mob);
+        } catch (Throwable t) {
+            LOGGER.warn("[playermob] rule keeper threw on hurting; allowing", t);
+            return true;
+        }
     }
 
     private static final HoldRule ALWAYS = (mob, totem, held) -> true;

@@ -1200,9 +1200,12 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         resolvePendingSkinPlayerName();
         if (level().isClientSide()) {
             tickActivityBlend();
-        } else if (tickCount % CARRIED_GEAR_REFRESH_TICKS == 0) {
-            equipBestTotem();
-            refreshCarriedGear();
+        } else {
+            keepVowOfPeace();
+            if (tickCount % CARRIED_GEAR_REFRESH_TICKS == 0) {
+                equipBestTotem();
+                refreshCarriedGear();
+            }
         }
     }
 
@@ -1215,7 +1218,8 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * else that is neither a shield nor a totem is left alone.
      */
     private void equipBestTotem() {
-        if (!isAlive() || isUsingItem() || readingHands.isActive()) return;
+        if (!isAlive() || readingHands.isActive()) return;
+        if (isUsingItem() && getUsedItemHand() == InteractionHand.OFF_HAND) return; // a raised shield
         boolean low = TotemOffhandPolicy.lowHealth(getHealth(), getMaxHealth());
         ItemStack off = getOffhandItem();
         TotemOffhandPolicy.Offhand kind = off.isEmpty() ? TotemOffhandPolicy.Offhand.EMPTY
@@ -1245,9 +1249,25 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             swapIntoOffhand(best.slot());
         } else if (TotemOffhandPolicy.shouldStow(held)) {
             swapIntoOffhand(shieldSlot); // the shield, if carried; else the offhand just empties
-        } else if (TotemOffhandPolicy.shieldBack(held != null, shieldSlot >= 0, low)) {
+        } else if (TotemOffhandPolicy.shieldBack(held != null, shieldSlot >= 0,
+                TotemOffhandPolicy.healed(getHealth(), getMaxHealth()))) {
             swapIntoOffhand(shieldSlot);
         }
+    }
+
+    /**
+     * Server: under a rule not to hurt anything ({@link PlayerMobTotemHooks#mayHurt}, a held Totem of
+     * Pacifism), the mob drops its target and won't take a new one ({@link #setTarget}).
+     */
+    private void keepVowOfPeace() {
+        if (getTarget() != null && !PlayerMobTotemHooks.mayHurt(this)) super.setTarget(null);
+    }
+
+    /** No new target while the mob keeps a vow not to hurt anything. */
+    @Override
+    public void setTarget(LivingEntity target) {
+        if (target != null && !level().isClientSide() && !PlayerMobTotemHooks.mayHurt(this)) return;
+        super.setTarget(target);
     }
 
     /** How many of {@code stack}'s item and data the backpack holds. */
@@ -3373,21 +3393,29 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * offhand counts toward what it keeps. {@link ItemStack#EMPTY} otherwise.
      */
     private ItemStack takeTotem(int kept) {
-        int total = PlayerMobTotemHooks.isTotem(getOffhandItem()) ? getOffhandItem().getCount() : 0;
-        int slot = -1;
-        int bestRank = Integer.MAX_VALUE;
+        if (kept == GiftPolicy.NO_TOTEM) return ItemStack.EMPTY;
+        // Every totem carried, best first; the held one is a candidate (slot -1) so it counts toward
+        // what the mob keeps and, being in hand, is kept before a backpack one of the same rank.
+        List<int[]> totems = new ArrayList<>(); // {slot, rank, count}
+        ItemStack off = getOffhandItem();
+        if (PlayerMobTotemHooks.isTotem(off)) totems.add(new int[] {-1, PlayerMobTotemHooks.rank(off), off.getCount()});
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
             int rank = PlayerMobTotemHooks.rank(stack);
-            if (rank > 0) {
-                total += stack.getCount();
-                if (rank < bestRank) {
-                    bestRank = rank;
-                    slot = i;
-                }
-            }
+            if (rank > 0) totems.add(new int[] {i, rank, stack.getCount()});
         }
-        return slot >= 0 && total > kept ? inventory.removeItem(slot, 1) : ItemStack.EMPTY;
+        totems.sort((a, b) -> a[1] != b[1] ? Integer.compare(a[1], b[1]) : Integer.compare(a[0], b[0]));
+        List<Integer> units = new ArrayList<>();
+        for (int[] t : totems) units.add(t[2]);
+        int index = TotemOffhandPolicy.giftIndex(units, kept);
+        if (index < 0) return ItemStack.EMPTY;
+        int slot = totems.get(index)[0];
+        if (slot < 0) {
+            ItemStack given = off.split(1);
+            if (off.isEmpty()) setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+            return given;
+        }
+        return inventory.removeItem(slot, 1);
     }
 
     /** Total food items carried (count, not nutrition) — drives the surplus-food gift. */
@@ -4466,6 +4494,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             if (stack.isEmpty()) continue;
             FoodProperties food = ItemDataCompat.foodProperties(stack);
             if (food == null) continue;
+            if (!PlayerMobTotemHooks.mayEat(this, stack)) continue; // a rule it keeps (a held totem's diet)
             if (ItemDataCompat.nutrition(food) > bestNutrition) {
                 bestNutrition = ItemDataCompat.nutrition(food);
                 bestSlot = i;

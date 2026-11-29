@@ -61,9 +61,22 @@ class TotemOffhandPolicyTest {
     }
 
     @Test
-    void shieldComesBackOnceHealed() {
-        assertTrue(TotemOffhandPolicy.shieldBack(true, true, false));
-        assertFalse(TotemOffhandPolicy.shieldBack(true, true, true));
-        assertFalse(TotemOffhandPolicy.shieldBack(true, false, false));
+    void shieldComesBackOnlyOnceWellHealed() {
+        assertTrue(TotemOffhandPolicy.shieldBack(true, true, true));
+        assertFalse(TotemOffhandPolicy.shieldBack(true, true, false));
+        assertFalse(TotemOffhandPolicy.shieldBack(true, false, true));
+        // Heartbreak held: 9 of 14 max is above half but not healed, so the totem stays.
+        assertFalse(TotemOffhandPolicy.lowHealth(9.0F, 14.0F));
+        assertFalse(TotemOffhandPolicy.healed(9.0F, 14.0F));
+        assertTrue(TotemOffhandPolicy.healed(16.0F, 20.0F));
+    }
+
+    @Test
+    void theMobKeepsItsBestTotemsAndGivesTheNext() {
+        // best first: 1 Undying, then 1 Breathlessness
+        assertEquals(1, TotemOffhandPolicy.giftIndex(List.of(1, 1), 1), "keeps the Undying, gives the next");
+        assertEquals(0, TotemOffhandPolicy.giftIndex(List.of(1, 1), 0), "keeps none: gives the best");
+        assertEquals(0, TotemOffhandPolicy.giftIndex(List.of(3, 1), 1), "a spare of the best kind");
+        assertEquals(-1, TotemOffhandPolicy.giftIndex(List.of(1), 1), "keeps its only one");
     }
 }

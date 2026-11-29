@@ -121,6 +121,7 @@ public final class RaidContainersGoal extends Goal implements DescribableGoal {
         if (mob.getTarget() != null) return false; // combat preempts
         if (!GameRuleCompat.mobGriefing(mob.level())) return false;
         if (!mob.allowsScavenging(PlayerMobConfig.searchContainers())) return false; // chest raiding gated by config
+        if (!games.brennan.playermob.compat.PlayerMobTotemHooks.mayOpenContainers(mob)) return false; // a rule it keeps
 
         BlockPos found = findClosestContainer();
         if (found == null) {
@@ -135,6 +136,7 @@ public final class RaidContainersGoal extends Goal implements DescribableGoal {
     public boolean canContinueToUse() {
         return phase != Phase.IDLE
                 && targetPos != null
+                && (phase != Phase.PATHING || games.brennan.playermob.compat.PlayerMobTotemHooks.mayOpenContainers(mob))
                 && mob.isAlive()
                 && !mob.isDeadOrDying()
                 && mob.getTarget() == null
