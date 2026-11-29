@@ -1528,6 +1528,22 @@
       "released": true,
       "released_in": "v0.135.0",
       "released_at": "2026-11-26T06:22:11Z"
+    },
+    {
+      "id": "totems-in-offhand",
+      "version": "0.136.0",
+      "type": "feat",
+      "title": "Player mobs hold their totems",
+      "summary": "Player mobs now keep their best totem in their off hand, so a Totem of Undying can actually save them. A mob holding a shield keeps blocking until it is badly hurt, then switches to the totem, and takes the shield back once it has healed.",
+      "highlights": [
+        "A Totem of Undying in a player mob's backpack can now save it",
+        "Totems are kept, never sold, and a loving mob gives away a spare, never its best",
+        "Other mods can add their own totems and rules for mobs to follow"
+      ],
+      "date": "2026-11-29",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }

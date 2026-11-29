@@ -149,10 +149,13 @@ public final class EatFoodGoal extends Goal implements DescribableGoal {
             ItemDataCompat.applyFoodEffects(food, props, mob, mob.getRandom());
         }
 
+        ItemStack eaten = food.copyWithCount(1);
         food.shrink(1);
         // We started with a 1-count portion, so shrink leaves it empty.
         // Restore whatever was in offhand before eating started.
         mob.setItemSlot(EquipmentSlot.OFFHAND, previousOffhand);
+        // After the restore, so a totem set aside to eat is back in hand when its rule is checked.
+        games.brennan.playermob.compat.PlayerMobTotemHooks.onAte(mob, eaten);
 
         previousOffhand = ItemStack.EMPTY;
         eating = false;
