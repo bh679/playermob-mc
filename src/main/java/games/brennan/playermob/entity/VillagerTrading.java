@@ -190,7 +190,8 @@ public final class VillagerTrading {
      * building-block reserves.
      */
     static boolean isJunk(SimpleContainer pack, ItemStack stack, MerchantOffer offer, boolean ownsRanged) {
-        boolean inUse = ItemPickupPolicy.weaponCategory(stack) != null
+        boolean inUse = games.brennan.playermob.compat.PlayerMobTotemHooks.isTotem(stack)
+            || ItemPickupPolicy.weaponCategory(stack) != null
             || ItemPickupPolicy.isArmorOrShield(stack)
             || (ItemPickupPolicy.isAmmo(stack) && ownsRanged);
         int sell = ItemDataCompat.isSameItemSameData(stack, offer.getCostA())

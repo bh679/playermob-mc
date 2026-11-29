@@ -7,6 +7,7 @@ import games.brennan.playermob.PlayerMobRegistry;
 import games.brennan.playermob.compat.PlayerMobPickupHooks;
 import games.brennan.playermob.compat.PlayerMobSocialHooks;
 import games.brennan.playermob.compat.PlayerMobSpawnHooks;
+import games.brennan.playermob.compat.PlayerMobTotemHooks;
 import games.brennan.playermob.compat.ReincarnationRecord;
 import games.brennan.playermob.compat.TrainConfinement;
 import games.brennan.playermob.entity.goal.AdvanceCarriageGoal;
@@ -1200,8 +1201,79 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         if (level().isClientSide()) {
             tickActivityBlend();
         } else if (tickCount % CARRIED_GEAR_REFRESH_TICKS == 0) {
+            equipBestTotem();
             refreshCarriedGear();
         }
+    }
+
+    // ---- Totem in the offhand --------------------------------------------
+
+    /**
+     * Server: keep the best totem the mob may hold in its offhand ({@link TotemOffhandPolicy}), since
+     * only a held totem saves it. A shield keeps the offhand above half health. Skipped while the offhand
+     * is in use (a raised shield) or borrowed for reading; an offhand holding food (eating) or anything
+     * else that is neither a shield nor a totem is left alone.
+     */
+    private void equipBestTotem() {
+        if (!isAlive() || isUsingItem() || readingHands.isActive()) return;
+        boolean low = TotemOffhandPolicy.lowHealth(getHealth(), getMaxHealth());
+        ItemStack off = getOffhandItem();
+        TotemOffhandPolicy.Offhand kind = off.isEmpty() ? TotemOffhandPolicy.Offhand.EMPTY
+            : off.is(Items.SHIELD) ? TotemOffhandPolicy.Offhand.SHIELD
+            : PlayerMobTotemHooks.isTotem(off) ? TotemOffhandPolicy.Offhand.TOTEM
+            : TotemOffhandPolicy.Offhand.OTHER;
+        TotemOffhandPolicy.Candidate held = kind == TotemOffhandPolicy.Offhand.TOTEM
+            ? new TotemOffhandPolicy.Candidate(-1, PlayerMobTotemHooks.rank(off), off.getCount(),
+                PlayerMobTotemHooks.mayHold(this, off, true))
+            : null;
+
+        List<TotemOffhandPolicy.Candidate> candidates = new ArrayList<>();
+        int shieldSlot = -1;
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack stack = inventory.getItem(i);
+            if (stack.isEmpty()) continue;
+            if (shieldSlot < 0 && stack.is(Items.SHIELD)) shieldSlot = i;
+            int rank = PlayerMobTotemHooks.rank(stack);
+            if (rank > 0) {
+                candidates.add(new TotemOffhandPolicy.Candidate(i, rank, countOf(stack),
+                    PlayerMobTotemHooks.mayHold(this, stack, false)));
+            }
+        }
+        TotemOffhandPolicy.Candidate best = TotemOffhandPolicy.best(candidates);
+
+        if (TotemOffhandPolicy.shouldEquip(best, kind, held, low)) {
+            swapIntoOffhand(best.slot());
+        } else if (TotemOffhandPolicy.shouldStow(held)) {
+            swapIntoOffhand(shieldSlot); // the shield, if carried; else the offhand just empties
+        } else if (TotemOffhandPolicy.shieldBack(held != null, shieldSlot >= 0, low)) {
+            swapIntoOffhand(shieldSlot);
+        }
+    }
+
+    /** How many of {@code stack}'s item and data the backpack holds. */
+    private int countOf(ItemStack stack) {
+        int total = 0;
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack other = inventory.getItem(i);
+            if (ItemDataCompat.isSameItemSameData(stack, other)) total += other.getCount();
+        }
+        return total;
+    }
+
+    /**
+     * One item from backpack {@code slot} into the offhand (a negative slot: nothing), the offhand's old
+     * item into the backpack. Nothing moves when the backpack could not take the old item.
+     */
+    private void swapIntoOffhand(int slot) {
+        ItemStack old = getOffhandItem();
+        if (!old.isEmpty() && !inventory.canAddItem(old)) return;
+        ItemStack next = slot < 0 ? ItemStack.EMPTY : inventory.removeItem(slot, 1);
+        setItemSlot(EquipmentSlot.OFFHAND, next);
+        if (!old.isEmpty()) {
+            ItemStack leftover = EquipmentEvaluator.addToContainer(this.inventory, old);
+            if (!leftover.isEmpty()) dropAtLocation(leftover);
+        }
+        inventory.setChanged();
     }
 
     // ---- Carried gear (backpack items shown on the body) -----------------
@@ -3296,17 +3368,23 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     }
 
     /**
-     * One Totem of Undying from the backpack, but only while more than {@code kept}
-     * are carried (see {@link GiftPolicy#totemsKept}); {@link ItemStack#EMPTY} otherwise.
+     * One totem from the backpack, the best-ranked ({@link PlayerMobTotemHooks#rank}), but only while
+     * more than {@code kept} totems are carried (see {@link GiftPolicy#totemsKept}); the one in the
+     * offhand counts toward what it keeps. {@link ItemStack#EMPTY} otherwise.
      */
     private ItemStack takeTotem(int kept) {
-        int total = 0;
+        int total = PlayerMobTotemHooks.isTotem(getOffhandItem()) ? getOffhandItem().getCount() : 0;
         int slot = -1;
+        int bestRank = Integer.MAX_VALUE;
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
-            if (stack.is(Items.TOTEM_OF_UNDYING)) {
+            int rank = PlayerMobTotemHooks.rank(stack);
+            if (rank > 0) {
                 total += stack.getCount();
-                slot = i;
+                if (rank < bestRank) {
+                    bestRank = rank;
+                    slot = i;
+                }
             }
         }
         return slot >= 0 && total > kept ? inventory.removeItem(slot, 1) : ItemStack.EMPTY;
@@ -3383,6 +3461,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         //?} else {
         /*thrown.setThrower(this.getUUID());*///?}
         level().addFreshEntity(thrown);
+        PlayerMobTotemHooks.onGave(this, target);
         // Announce a gift to a player so an optional mod (e.g. Dungeon Train's befriended
         // advancement) can credit it by subscribing to PlayerMobSocialHooks — no mixin into
         // this method required. No-op when nothing is installed.
@@ -5147,6 +5226,9 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         }
         this.openContainerPos = pos.immutable();
         refreshActivity();
+        if (be instanceof ChestBlockEntity || be instanceof BarrelBlockEntity) {
+            PlayerMobTotemHooks.onOpenedContainer(this, this.openContainerPos);
+        }
     }
 
     /**

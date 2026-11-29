@@ -105,7 +105,7 @@ public final class ShoppingPolicy {
     public static boolean isJunk(ItemStack stack, boolean inUse, int carriedOfKind, int reserve,
                                  int sellCount) {
         if (stack.isEmpty() || inUse) return false;
-        if (emeraldValue(stack) > 0 || stack.is(Items.TOTEM_OF_UNDYING)) return false;
+        if (emeraldValue(stack) > 0 || games.brennan.playermob.compat.PlayerMobTotemHooks.isTotem(stack)) return false;
         return carriedOfKind - sellCount >= reserve;
     }
 }

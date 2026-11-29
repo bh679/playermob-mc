@@ -252,9 +252,10 @@ public final class ItemPickupPolicy {
             || stack.is(Items.LINGERING_POTION);
     }
 
-    /** Membership in the curated {@link #VALUABLES} set. */
+    /** Membership in the curated {@link #VALUABLES} set, or any totem ({@code PlayerMobTotemHooks}). */
     public static boolean isValuable(ItemStack stack) {
-        return VALUABLES.contains(stack.getItem());
+        return VALUABLES.contains(stack.getItem())
+            || games.brennan.playermob.compat.PlayerMobTotemHooks.isTotem(stack);
     }
 
     /** Flint and steel — hoarded so it can be used to light TNT via {@code TntCombatGoal}. */
