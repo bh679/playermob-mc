@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import games.brennan.playermob.PlayerMobConfig;
 import games.brennan.playermob.compat.GameRuleCompat;
 import games.brennan.playermob.compat.TrainConfinement;
+import games.brennan.playermob.entity.BlockSourcePolicy;
 import games.brennan.playermob.entity.CreakingHuntPolicy;
 import games.brennan.playermob.entity.CreakingHuntPolicy.Stance;
 import games.brennan.playermob.entity.CreakingSense;
@@ -29,8 +30,8 @@ import java.util.WeakHashMap;
  *   <li><b>Run past</b> (Fight/Flight 3–5): sprint through its room into the next carriage.</li>
  *   <li><b>Avoid</b> (0–2): back off into the carriage before its room and hide, watching it. Slip past
  *       only when the way through stays well clear of it ({@link CreakingHuntPolicy#routeClear}). If no
- *       opening comes and the mob is handy at building ({@link CreakingHuntPolicy#mayGoOverTop}), go
- *       over the top instead: dig up through the ceiling, pillar onto the roof, walk it past the
+ *       opening comes and the mob is handy at building ({@link CreakingHuntPolicy#mayGoOverTop}) and
+ *       carries enough blocks to tower with, go over the top instead: dig up through the ceiling, pillar onto the roof, walk it past the
  *       Creaking's room and break back in through the roof.</li>
  * </ul>
  *
@@ -266,11 +267,16 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
                 && GameRuleCompat.mobGriefing(level)) {
             roofTried = true;
             roofY = roofAbove(level);
-            if (roofY != null) {
+            int needed = roofY == null ? 0 : roofY - driver.feet(level).getY();
+            int have = BlockSourcePolicy.bridgeBlockCount(mob.getInventory());
+            if (roofY == null) {
+                trace("no roof to climb onto here");
+            } else if (have < needed) {
+                // Towering takes a block per step up; without them it stays hidden.
+                trace("not enough blocks to tower onto the roof: have {} need {}", have, needed);
+            } else {
                 mob.setCrouching(false);
                 enter(Phase.CLIMB);
-            } else {
-                trace("no roof to climb onto here");
             }
         }
     }
