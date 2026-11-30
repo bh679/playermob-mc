@@ -44,8 +44,12 @@ import java.util.WeakHashMap;
  */
 public final class CreakingHuntGoal extends Goal implements DescribableGoal {
 
-    /** Re-check for a Creaking this often while idle (a block scan is not free). */
-    private static final int SCAN_INTERVAL = 10;
+    /**
+     * Look for a Creaking on every this-many {@code canUse} calls while idle (a block scan is not free).
+     * A counter, not {@code tickCount %}: the selector only calls {@code canUse} on alternate ticks
+     * offset by entity id, so a tick-modulo gate would never open for half the mobs.
+     */
+    private static final int SCAN_INTERVAL = 5;
     /** Re-pick the block to go for this often while running. */
     private static final int REPLAN_INTERVAL = 10;
     /** Ticks spent failing to get a chosen log in reach before writing it off. */
@@ -78,6 +82,7 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
     private int runTicks;
     private int stuckTicks;
     private final Set<BlockPos> writtenOff = new HashSet<>();
+    private int scanCountdown;
 
     public CreakingHuntGoal(PlayerMobEntity mob, double speed) {
         this.mob = mob;
@@ -117,7 +122,8 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
 
     @Override
     public boolean canUse() {
-        if (mob.tickCount % SCAN_INTERVAL != 0 || mob.isRecovering()) return false;
+        if (--scanCountdown > 0 || mob.isRecovering()) return false;
+        scanCountdown = SCAN_INTERVAL;
         LivingEntity target = mob.getTarget();
         if (target != null && !CreakingSense.isCreaking(target)) return false;   // busy with a real fight
         Entity found = CreakingSense.isCreaking(target) ? target : threateningCreaking();
