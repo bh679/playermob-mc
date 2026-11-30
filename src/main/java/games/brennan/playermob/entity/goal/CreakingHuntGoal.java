@@ -8,11 +8,13 @@ import games.brennan.playermob.entity.CreakingHuntPolicy.Action;
 import games.brennan.playermob.entity.CreakingHuntPolicy.Tier;
 import games.brennan.playermob.entity.CreakingSense;
 import games.brennan.playermob.entity.PlayerMobEntity;
+import games.brennan.playermob.entity.Reaction;
 import games.brennan.playermob.entity.ReachPolicy;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -22,7 +24,9 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * Kill a Creaking the only way it dies: break its heart. How cleverly is the mob's reaction speed
@@ -52,6 +56,13 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
     private static final int HEART_SCAN_RADIUS = 12;
     /** Most visible-log sight lines traced per re-plan. */
     private static final int MAX_SIGHT_CHECKS = 16;
+    /** After a hunt ends without a kill, leave the Creaking to fight-or-flight for this long (10 s). */
+    private static final int GIVE_UP_COOLDOWN = 200;
+
+    /** Game time until which each mob's hunting is paused after giving up. Server thread only. */
+    private static final Map<Entity, Long> PAUSED_UNTIL = new WeakHashMap<>();
+
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
     private final PlayerMobEntity mob;
     private final double speed;
@@ -90,24 +101,42 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
         };
     }
 
+    /**
+     * Whether {@code mob} would go after {@code threat}'s heart rather than run from it right now: it's
+     * a Creaking, the feature is on, the mob is quick enough, and it hasn't just given up. Lets
+     * {@link FleeFromCategoryGoal} (same priority, and running goals only yield to a higher one) stand
+     * aside for the hunt.
+     */
+    public static boolean wouldHunt(PlayerMobEntity mob, Entity threat) {
+        return CreakingSense.isCreaking(threat)
+            && PlayerMobConfig.creakingHunt()
+            && mob.level() instanceof ServerLevel level && GameRuleCompat.mobGriefing(level)
+            && CreakingHuntPolicy.tierFor(mob.reactionSpeed()) != Tier.FIGHT_OR_FLEE
+            && level.getGameTime() >= PAUSED_UNTIL.getOrDefault(mob, 0L);
+    }
+
     @Override
     public boolean canUse() {
-        if (mob.tickCount % SCAN_INTERVAL != 0 || !enabled() || mob.isRecovering()) return false;
-        Tier t = CreakingHuntPolicy.tierFor(mob.reactionSpeed());
-        if (t == Tier.FIGHT_OR_FLEE) return false;
+        if (mob.tickCount % SCAN_INTERVAL != 0 || mob.isRecovering()) return false;
         LivingEntity target = mob.getTarget();
         if (target != null && !CreakingSense.isCreaking(target)) return false;   // busy with a real fight
-        Entity found = CreakingSense.isCreaking(target) ? target : nearestCreaking();
-        if (found == null || !TrainConfinement.sharesBlockFrame(mob, found)) return false;
+        Entity found = CreakingSense.isCreaking(target) ? target : threateningCreaking();
+        if (found == null || !wouldHunt(mob, found) || !TrainConfinement.sharesBlockFrame(mob, found)) return false;
 
         creaking = found;
-        tier = t;
+        tier = CreakingHuntPolicy.tierFor(mob.reactionSpeed());
         heart = null;
         heartLooked = false;
         writtenOff.clear();
         if (!(mob.level() instanceof ServerLevel level)) return false;
         replan(level);
-        return action != Action.GIVE_UP;
+        if (action == Action.GIVE_UP) {
+            // Nothing it can do about this one from here: let fight-or-flight have it for a while.
+            PAUSED_UNTIL.put(mob, level.getGameTime() + GIVE_UP_COOLDOWN);
+            return false;
+        }
+        trace("start tier={} heart={} action={} goal={}", tier, heart, action, goal);
+        return true;
     }
 
     @Override
@@ -129,6 +158,11 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
 
     @Override
     public void stop() {
+        boolean killed = creaking == null || !creaking.isAlive() || creaking.isRemoved();
+        trace("stop killed={} action={} ticks={}", killed, action, runTicks);
+        if (!killed) {
+            PAUSED_UNTIL.put(mob, mob.level().getGameTime() + GIVE_UP_COOLDOWN);
+        }
         driver.reset();
         creaking = null;
         goal = null;
@@ -183,6 +217,7 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
             case GIVE_UP -> null;
         };
         if (nextGoal == null || !nextGoal.equals(goal)) {
+            if (action != next || nextGoal != null) trace("plan {} goal={}", next, nextGoal);
             goalTicks = 0;
             driver.clearBreak();
         }
@@ -197,10 +232,10 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
         if (heartLooked) return;
         heartLooked = true;
         BlockPos home = CreakingSense.homePos(creaking);
-        if (home == null) {
+        if (home == null || !isLoadedHeart(level, home)) {
             home = CreakingSense.scanForHeart(level, BlockPos.containing(frame(creaking.position())), HEART_SCAN_RADIUS);
         }
-        if (home != null && CreakingSense.isHeart(level.getBlockState(home)) && TrainConfinement.allowsTarget(mob, home)) {
+        if (home != null && isLoadedHeart(level, home)) {
             heart = home;
         }
     }
@@ -212,9 +247,12 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
     private Nearby scanNearby(ServerLevel level, Vec3 eye) {
         BlockPos centre = BlockPos.containing(eye);
         int r = CreakingHuntPolicy.LOG_SEARCH_RADIUS;
+        BlockPos min = centre.offset(-r, -r, -r);
+        BlockPos max = centre.offset(r, r, r);
+        if (!CreakingSense.areaLoaded(level, min, max)) return new Nearby(null, null);
         List<BlockPos> logs = new ArrayList<>();
         List<BlockPos> hearts = new ArrayList<>();
-        for (BlockPos p : BlockPos.betweenClosed(centre.offset(-r, -r, -r), centre.offset(r, r, r))) {
+        for (BlockPos p : BlockPos.betweenClosed(min, max)) {
             var state = level.getBlockState(p);
             if (CreakingSense.isHeart(state)) {
                 hearts.add(p.immutable());
@@ -223,7 +261,7 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
             }
         }
         for (BlockPos h : hearts) {
-            if (TrainConfinement.allowsTarget(mob, h) && CreakingSense.canSee(level, mob, eye, h)) {
+            if (CreakingSense.canSee(level, mob, eye, h)) {
                 return new Nearby(h, null);
             }
         }
@@ -231,25 +269,36 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
         int checks = 0;
         for (BlockPos p : logs) {
             if (checks++ >= MAX_SIGHT_CHECKS) break;
-            if (TrainConfinement.allowsTarget(mob, p) && CreakingSense.canSee(level, mob, eye, p)) {
+            if (CreakingSense.canSee(level, mob, eye, p)) {
                 return new Nearby(null, p);
             }
         }
         return new Nearby(null, null);
     }
 
-    private Entity nearestCreaking() {
+    /**
+     * The nearest Creaking in sight that is a threat here: one the mob would flee from, or one going
+     * after someone (the mob, or a player it's with). A Creaking just standing in its garden is left alone.
+     */
+    private Entity threateningCreaking() {
         AABB box = mob.getBoundingBox().inflate(CreakingHuntPolicy.ENGAGE_RANGE);
         Entity best = null;
         double bestDist = Double.MAX_VALUE;
         for (Entity e : mob.level().getEntities(mob, box, CreakingSense::isCreaking)) {
             double d = e.distanceToSqr(mob);
-            if (e.isAlive() && d < bestDist && mob.hasLineOfSight(e)) {
+            if (e.isAlive() && d < bestDist && isThreat(e) && mob.hasLineOfSight(e)) {
                 best = e;
                 bestDist = d;
             }
         }
         return best;
+    }
+
+    private boolean isThreat(Entity creaking) {
+        if (creaking instanceof LivingEntity living && mob.reactionToward(living) == Reaction.FLEE) return true;
+        if (mob.getLastHurtByMob() == creaking) return true;
+        return creaking instanceof Mob m && m.getTarget() != null && m.getTarget().isAlive()
+            && m.getTarget().distanceToSqr(mob) <= CreakingHuntPolicy.ENGAGE_RANGE * CreakingHuntPolicy.ENGAGE_RANGE;
     }
 
     // ---- Acting -----------------------------------------------------------
@@ -274,11 +323,16 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
     private void tickDigToHeart(ServerLevel level) {
         if (inMineReach(goal)) {
             BlockPos blocker = CreakingSense.firstBlocker(level, mob, eyeFrame(), goal);
-            BlockPos target = blocker != null && driver.cells(level).mineable(blocker) ? blocker : goal;
-            if (driver.mine(level, target) && target.equals(goal)) {
-                goal = null;
+            if (blocker == null) {
+                if (driver.mine(level, goal)) goal = null;
+                return;
             }
-            return;
+            // Never the floor it stands on when that holds a carriage up, nor anything it can't break.
+            boolean floor = TrainConfinement.isConfined(mob) && blocker.getY() < driver.feet(level).getY();
+            if (!floor && driver.cells(level).mineable(blocker)) {
+                driver.mine(level, blocker);
+                return;
+            }
         }
         ReachPolicy.Step step = driver.step(level, Vec3.atBottomCenterOf(goal));
         if (step != null) {
@@ -296,6 +350,20 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
     }
 
     // ---- Helpers ----------------------------------------------------------
+
+    private static boolean isLoadedHeart(ServerLevel level, BlockPos pos) {
+        return CreakingSense.areaLoaded(level, pos, pos) && CreakingSense.isHeart(level.getBlockState(pos));
+    }
+
+    /** Debug trace, gated on {@code debugSpawnLog} like the other goals' traces. */
+    private void trace(String fmt, Object... args) {
+        if (PlayerMobConfig.debugSpawnLog()) {
+            Object[] all = new Object[args.length + 1];
+            all[0] = mob.getName().getString();
+            System.arraycopy(args, 0, all, 1, args.length);
+            LOGGER.info("[CreakingHunt {}] " + fmt, all);
+        }
+    }
 
     private boolean inMineReach(BlockPos cell) {
         return eyeFrame().distanceTo(Vec3.atCenterOf(cell)) <= CreakingHuntPolicy.MINE_REACH;

@@ -108,6 +108,8 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
         }
         LivingEntity candidate = mob.nearestWhereReaction(Reaction.FLEE, detectRange);
         if (candidate == null) return false;
+        // A quick-witted mob goes for a Creaking's heart instead of running (CreakingHuntGoal).
+        if (CreakingHuntGoal.wouldHunt(mob, candidate)) return false;
         // Unless the threat is right on top of us, if there's a chest worth braving
         // yield so the raid goal can sneak-grab it (crouching). Once it's looted the
         // chest is no longer raidable, so this goal fires again and the mob flees.
@@ -132,6 +134,7 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
         }
         if (threat == null || !threat.isAlive()) return false;
         if (mob.reactionToward(threat) != Reaction.FLEE) return false;
+        if (CreakingHuntGoal.wouldHunt(mob, threat)) return false;
         if (mob.distanceTo(threat) > detectRange + 4.0) return false;
         return phase == Phase.FLEE || hideTicksLeft > 0;
     }

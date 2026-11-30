@@ -3,6 +3,7 @@ package games.brennan.playermob.entity;
 import com.mojang.logging.LogUtils;
 import games.brennan.playermob.compat.RegistryCompat;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.TagKey;
@@ -89,12 +90,27 @@ public final class CreakingSense {
         }
     }
 
-    /** The nearest heart block within {@code radius} of {@code centre}, or {@code null}. */
+    /**
+     * True if every chunk the box {@code [min, max]} touches is already loaded. Scans check this first,
+     * so they never make the server load (or generate) a chunk mid-tick — the 57 s stall of PMOB #237.
+     */
+    public static boolean areaLoaded(Level level, BlockPos min, BlockPos max) {
+        for (int cx = SectionPos.blockToSectionCoord(min.getX()); cx <= SectionPos.blockToSectionCoord(max.getX()); cx++) {
+            for (int cz = SectionPos.blockToSectionCoord(min.getZ()); cz <= SectionPos.blockToSectionCoord(max.getZ()); cz++) {
+                if (level.getChunkSource().getChunkNow(cx, cz) == null) return false;
+            }
+        }
+        return true;
+    }
+
+    /** The nearest heart block within {@code radius} of {@code centre}, or {@code null} (also if not loaded). */
     public static BlockPos scanForHeart(Level level, BlockPos centre, int radius) {
+        BlockPos min = centre.offset(-radius, -radius, -radius);
+        BlockPos max = centre.offset(radius, radius, radius);
+        if (!areaLoaded(level, min, max)) return null;
         BlockPos best = null;
         double bestDist = Double.MAX_VALUE;
-        for (BlockPos p : BlockPos.betweenClosed(centre.offset(-radius, -radius, -radius),
-                centre.offset(radius, radius, radius))) {
+        for (BlockPos p : BlockPos.betweenClosed(min, max)) {
             if (isHeart(level.getBlockState(p))) {
                 double d = p.distSqr(centre);
                 if (d < bestDist) {
