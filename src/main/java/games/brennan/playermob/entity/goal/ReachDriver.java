@@ -45,6 +45,8 @@ final class ReachDriver {
     private int breakTicks;
     private int breakTotal;
     private BlockPos pillarColumn;
+    /** Shell blocks above this block-frame Y may be mined (roof route); MAX_VALUE = never. */
+    private int shellAboveFeet = Integer.MAX_VALUE;
 
     ReachDriver(PlayerMobEntity mob, double speed) {
         this.mob = mob;
@@ -53,6 +55,7 @@ final class ReachDriver {
 
     /** Forget any half-done break or pillar (goal start/stop). */
     void reset() {
+        shellAboveFeet = Integer.MAX_VALUE;
         clearBreak();
         pillarColumn = null;
         placeCooldown = 0;
@@ -216,10 +219,28 @@ final class ReachDriver {
             @Override
             public boolean mineable(BlockPos pos) {
                 BlockState state = level.getBlockState(pos);
-                return ReachPolicy.isMineable(state, state.getDestroySpeed(level, pos),
-                    state.hasBlockEntity(), ownsCorrectTool(state));
+                if (ReachPolicy.isMineable(state, state.getDestroySpeed(level, pos),
+                        state.hasBlockEntity(), ownsCorrectTool(state))) {
+                    return true;
+                }
+                // The roof route may break a carriage's stone-brick shell, but only overhead of the mob
+                // (its ceiling and roof) — never level with or below its feet, where the track bed is.
+                return shellAboveFeet != Integer.MAX_VALUE && pos.getY() > shellAboveFeet
+                    && !state.is(net.minecraft.tags.BlockTags.RAILS)
+                    && BlockSourcePolicy.isProtectedTrackBlock(state)
+                    && ReachPolicy.isMineable(net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(),
+                        state.getDestroySpeed(level, pos), state.hasBlockEntity(), true);
             }
         };
+    }
+
+    /**
+     * Let {@link #cells} count the carriage's stone-brick shell as mineable above block-frame height
+     * {@code y} (exclusive), for going over a carriage roof. {@link Integer#MAX_VALUE} (the default)
+     * keeps every shell block protected.
+     */
+    void allowShellAbove(int y) {
+        shellAboveFeet = y;
     }
 
     /** True if the mob holds or carries a tool that harvests {@code state}. */

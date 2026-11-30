@@ -53,6 +53,8 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
     private static final double ABORT_DIST = 2.5;
     /** An avoiding mob closer than this backs further off before hiding. */
     private static final double HIDE_DIST = 6.0;
+    /** Longest an avoiding mob spends backing out of the Creaking's room before hiding where it is (5 s). */
+    private static final int RETREAT_TICKS = 100;
     /** How long an avoiding mob waits for an opening before going over the top (10 s). */
     private static final int WAIT_TICKS = 200;
     /** Give up a run that hasn't got past in this long (15 s). */
@@ -67,6 +69,10 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
     private static final double ROOF_PAST = 7.0;
     /** How far down from the roof a drop-in looks for the room's floor. */
     private static final int DROP_SCAN = 6;
+    /** How long the goal stands aside at a group boundary so the gap goal can leap it. */
+    private static final int BOUNDARY_PAUSE = 100;
+    /** Ticks without getting higher (climbing) or further along (on the roof) before giving up. */
+    private static final int NO_PROGRESS_TICKS = 100;
     /** After a pass ends without getting by, leave the Creaking to fight-or-flight for this long. */
     private static final int GIVE_UP_COOLDOWN = 200;
 
@@ -83,10 +89,15 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
     private int scanCountdown;
     private int phaseTicks;
     private int stuckTicks;
+    private int retreatTicks;
+    private double bestProgress;
+    private int sinceProgress;
     private boolean roofTried;
     private boolean passed;
     private Integer roofY;
     private BlockPos dropColumn;
+    private ReachPolicy.Kind lastStep;
+    private BlockPos lastCell;
 
     public CreakingPassGoal(PlayerMobEntity mob) {
         this.mob = mob;
@@ -232,7 +243,9 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
         }
         Vec3 next = TrainConfinement.nextCarriageTarget(mob, dir);
         if (next == null) {
-            passed = true;       // group boundary: the gap goal takes it across, away from the Creaking
+            // Group boundary: the gap goal takes it across. Stand aside long enough for it to.
+            passed = true;
+            PAUSED_UNTIL.put(mob, mob.level().getGameTime() + BOUNDARY_PAUSE);
             return;
         }
         mob.setSprinting(true);
@@ -245,10 +258,13 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
     private void tickHide(ServerLevel level) {
         mob.getLookControl().setLookAt(creaking, 30.0F, 30.0F);
         boolean inItsRoom = roomsPast() >= 0;
-        if (inItsRoom || mob.distanceTo(creaking) < HIDE_DIST) {
+        Vec3 back = TrainConfinement.nextCarriageTarget(mob, -dir);
+        // Back off into the carriage before its room; if that can't be done (no carriage behind, a door it
+        // can't get through), give up retreating after a while and hide where it is.
+        if ((inItsRoom || mob.distanceTo(creaking) < HIDE_DIST) && back != null && retreatTicks < RETREAT_TICKS) {
+            retreatTicks++;
             mob.setCrouching(false);
-            Vec3 back = TrainConfinement.nextCarriageTarget(mob, -dir);
-            if (back != null && (phaseTicks % REPATH_TICKS == 1 || mob.getNavigation().isDone())) {
+            if (phaseTicks % REPATH_TICKS == 1 || mob.getNavigation().isDone()) {
                 mob.getNavigation().moveTo(back.x, back.y, back.z, RUN_SPEED);
             }
             return;
@@ -288,8 +304,12 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
             enter(Phase.ROOF);
             return;
         }
+        if (stalled(me.y)) return;
         BlockPos feet = driver.feet(level);
-        countStuck(driver.step(level, new Vec3(feet.getX() + 0.5, roofY, feet.getZ() + 0.5)));
+        driver.allowShellAbove(feet.getY() + 1);   // the ceiling and roof over its head, nothing lower
+        // Aim a block above the roof: the planner calls anything within 1.5 blocks "in reach" and would
+        // stop in the hole it dug through the roof instead of stepping up onto it.
+        countStuck(driver.step(level, new Vec3(feet.getX() + 0.5, roofY + 1, feet.getZ() + 0.5)));
     }
 
     /** Walk the roof until past the Creaking's room, then drop in. */
@@ -301,6 +321,7 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
             enter(Phase.DROP);
             return;
         }
+        if (stalled(me.x * dir)) return;
         countStuck(driver.step(level, new Vec3(targetX, me.y, me.z)));
     }
 
@@ -321,6 +342,8 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
             }
         }
         BlockPos below = feet.below();
+        // Only the roof under its feet: the room below was checked to have its own floor (interiorBelow).
+        driver.allowShellAbove(below.getY() - 1);
         if (!driver.cells(level).solid(below)) {
             driver.holdStill();  // already open under us: let it fall
             return;
@@ -336,16 +359,44 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
     // ---- Helpers ----------------------------------------------------------
 
     private void enter(Phase next) {
+        driver.allowShellAbove(Integer.MAX_VALUE);
         phase = next;
         phaseTicks = 0;
+        retreatTicks = 0;
+        bestProgress = -Double.MAX_VALUE;
+        sinceProgress = 0;
         stuckTicks = 0;
         driver.clearBreak();
         mob.getNavigation().stop();
         trace("phase {}", next);
     }
 
+    /**
+     * Progress watchdog for the roof route: {@code progress} must beat its best by a quarter block within
+     * {@link #NO_PROGRESS_TICKS}, or the route is given up (a pillar block that won't place, a roof that
+     * can't be crossed). The planner's own STUCK only covers "no move at all", not a move that never lands.
+     */
+    private boolean stalled(double progress) {
+        if (progress > bestProgress + 0.25) {
+            bestProgress = progress;
+            sinceProgress = 0;
+            return false;
+        }
+        if (++sinceProgress < NO_PROGRESS_TICKS) return false;
+        trace("{} made no progress for {} ticks: giving up the roof route", phase, NO_PROGRESS_TICKS);
+        stuckTicks = STUCK_GIVE_UP;
+        return true;
+    }
+
     private void countStuck(ReachPolicy.Step step) {
-        if (step != null) stuckTicks = step.kind() == ReachPolicy.Kind.STUCK ? stuckTicks + 1 : 0;
+        if (step == null) return;
+        stuckTicks = step.kind() == ReachPolicy.Kind.STUCK ? stuckTicks + 1 : 0;
+        if (step.kind() != lastStep || (step.cell() != null && !step.cell().equals(lastCell))) {
+            trace("{} step {} cell={} me={} roofY={}", phase, step.kind(), step.cell(),
+                BlockPos.containing(frame(mob.position())), roofY);
+            lastStep = step.kind();
+            lastCell = step.cell();
+        }
     }
 
     /** How many rooms the mob is past the Creaking's along its march (negative: still before it). */
