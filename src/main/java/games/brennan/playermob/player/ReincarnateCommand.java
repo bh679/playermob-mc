@@ -215,6 +215,10 @@ public final class ReincarnateCommand {
                     .executes(ReincarnateCommand::queryFlintAndSteelCombat)
                     .then(Commands.literal("on").executes(ctx -> setFlintAndSteelCombat(ctx, true)))
                     .then(Commands.literal("off").executes(ctx -> setFlintAndSteelCombat(ctx, false))))
+                .then(Commands.literal("creakinghunt")
+                    .executes(ReincarnateCommand::queryCreakingHunt)
+                    .then(Commands.literal("on").executes(ctx -> setCreakingHunt(ctx, true)))
+                    .then(Commands.literal("off").executes(ctx -> setCreakingHunt(ctx, false))))
                 .then(Commands.literal("extinguishwithbucket")
                     .executes(ReincarnateCommand::queryExtinguishWithBucket)
                     .then(Commands.literal("on").executes(ctx -> setExtinguishWithBucket(ctx, true)))
@@ -1203,6 +1207,23 @@ public final class ReincarnateCommand {
     private static int setFlintAndSteelCombat(CommandContext<CommandSourceStack> ctx, boolean enabled) {
         PlayerMobConfig.setFlintAndSteelCombat(enabled);
         ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob flint-and-steel use "
+            + (enabled ? "enabled" : "disabled") + " for this session."), false);
+        return 1;
+    }
+
+    /** {@code /playermob creakinghunt} — report whether PlayerMobs go after a Creaking's heart. */
+    private static int queryCreakingHunt(CommandContext<CommandSourceStack> ctx) {
+        boolean on = PlayerMobConfig.creakingHunt();
+        ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob Creaking-heart hunting is "
+            + (on ? "ON — quicker mobs break pale oak logs to find a Creaking's heart"
+                  : "OFF — mobs just fight or run from a Creaking") + "."), false);
+        return 1;
+    }
+
+    /** {@code /playermob creakinghunt on|off} — flip Creaking-heart hunting for this session. */
+    private static int setCreakingHunt(CommandContext<CommandSourceStack> ctx, boolean enabled) {
+        PlayerMobConfig.setCreakingHunt(enabled);
+        ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob Creaking-heart hunting "
             + (enabled ? "enabled" : "disabled") + " for this session."), false);
         return 1;
     }

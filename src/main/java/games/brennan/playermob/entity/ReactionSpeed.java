@@ -13,6 +13,9 @@ import net.minecraft.util.RandomSource;
  * A high-reaction mob notices sooner, commits to a shot sooner, and lays blocks faster; a
  * low-reaction one is visibly sluggish and eats arrows it "saw" coming.</p>
  *
+ * <p>One exception: a Creaking. There reaction speed stands for how quick-witted the mob is, and
+ * decides how it goes about breaking the heart — see {@link CreakingHuntPolicy}.</p>
+ *
  * <p>Two shapes, because the goal code has two kinds of delay:</p>
  * <ul>
  *   <li>{@link #ticks(int, int)} — a <b>fixed</b> delay constant, multiplied by

@@ -64,17 +64,11 @@ public final class ReachTargetGoal extends Goal implements DescribableGoal {
     private static final int STUCK_GIVE_UP = 40;
     /** Re-ask the pathfinder (off a train) this often while running: a path opening up ends the dig. */
     private static final int PATH_RECHECK_TICKS = 20;
-    /** Added to the mob's Y before flooring to find its leg cell; covers frame jitter (see {@link #tick}). */
-    private static final double FEET_PROBE = 0.2;
-    /** Swing the arm this often while mining, so the break reads as deliberate. */
-    private static final int SWING_INTERVAL = 5;
-    /** Ticks between placing blocks, so building reads as deliberate rather than instant. */
-    private static final int PLACE_INTERVAL = 6;
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
     private final PlayerMobEntity mob;
-    private final double speed;
+    private final ReachDriver driver;
 
     // Stall tracking (fed from canUse while the goal is idle).
     private LivingEntity watched;
@@ -84,16 +78,12 @@ public final class ReachTargetGoal extends Goal implements DescribableGoal {
     // Running state.
     private int runTicks;
     private int stuckTicks;
-    private int placeCooldown;
     private ReachPolicy.Kind phase = ReachPolicy.Kind.WALK;
-    private BlockPos breakPos;
-    private int breakTicks;
-    private int breakTotal;
-    private BlockPos pillarColumn;
+    private BlockPos lastMineCell;
 
     public ReachTargetGoal(PlayerMobEntity mob, double speed) {
         this.mob = mob;
-        this.speed = speed;
+        this.driver = new ReachDriver(mob, speed);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
     }
 
@@ -178,16 +168,15 @@ public final class ReachTargetGoal extends Goal implements DescribableGoal {
     public void start() {
         runTicks = 0;
         stuckTicks = 0;
-        placeCooldown = 0;
         phase = ReachPolicy.Kind.WALK;
-        pillarColumn = null;
+        lastMineCell = null;
+        driver.reset();
         mob.getNavigation().stop();
     }
 
     @Override
     public void stop() {
-        clearBreak();
-        pillarColumn = null;
+        driver.reset();
         phase = ReachPolicy.Kind.WALK;
         resetStall(mob.getTarget());
         mob.equipBestMeleeInHand();
@@ -205,171 +194,21 @@ public final class ReachTargetGoal extends Goal implements DescribableGoal {
             return;
         }
         runTicks++;
-        if (placeCooldown > 0) placeCooldown--;
         mob.getLookControl().setLookAt(target, 30.0F, 30.0F);
 
-        // Mid-pillar: keep jumping and filling the column under us until it's done.
-        if (pillarColumn != null) {
-            tickPillar(level);
-            return;
+        ReachPolicy.Step step = driver.step(level, frame(target.position()));
+        if (step == null) {
+            return;   // mid-pillar or mid-air: nothing re-planned this tick
         }
-
-        // Mid-air (dropping into the hole it just dug, or off a step): wait to land before re-planning.
-        if (!mob.onGround() && !mob.isInWater()) {
-            return;
-        }
-
-        Vec3 me = frame(mob.position());
-        Vec3 them = frame(target.position());
-        ReachPolicy.Cells cells = cells(level);
-        // Leg cell: the cell just above the feet, or the one over it when the feet are inside a partial
-        // floor block (a slab deck). Chosen by collision rather than by rounding the Y, because on a moving
-        // carriage the frame conversion jitters the Y by more than a slab's height tolerance, which flipped
-        // the cell between two rows tick to tick (placing a tread, then mining it as a wall).
-        BlockPos feet = BlockPos.containing(me.x, me.y + FEET_PROBE, me.z);
-        if (cells.solid(feet)) {
-            feet = feet.above();
-        }
-        ReachPolicy.Step step = ReachPolicy.next(feet, me.x, me.y, me.z, them.x, them.y, them.z,
-            cells, BlockSourcePolicy.hasPlaceableBlock(mob.getInventory()),
-            /* canDigDown */ !TrainConfinement.isConfined(mob));
-        if (step.kind() != phase || (step.cell() != null && !step.cell().equals(breakPos) && step.kind() == ReachPolicy.Kind.MINE)) {
-            trace("step {} cell={} feet={}", step.kind(), step.cell(), feet);
+        if (step.kind() != phase || (step.kind() == ReachPolicy.Kind.MINE && !step.cell().equals(lastMineCell))) {
+            trace("step {} cell={} feet={}", step.kind(), step.cell(), driver.feet(level));
         }
         phase = step.kind();
-        if (step.kind() != ReachPolicy.Kind.MINE) {
-            clearBreak();
-        }
+        lastMineCell = step.kind() == ReachPolicy.Kind.MINE ? step.cell() : null;
         stuckTicks = step.kind() == ReachPolicy.Kind.STUCK ? stuckTicks + 1 : 0;
-
-        switch (step.kind()) {
-            case MINE -> tickMine(level, step.cell());
-            case PILLAR -> {
-                if (mob.onGround()) {
-                    pillarColumn = feet;
-                    mob.getNavigation().stop();
-                    mob.getJumpControl().jump();
-                }
-            }
-            case PLACE -> {
-                holdStill();
-                if (placeCooldown == 0 && placeBlock(level, step.cell())) {
-                    placeCooldown = PLACE_INTERVAL;
-                }
-            }
-            case STEP_UP -> {
-                moveToward(step.cell().above());
-                if (mob.onGround()) mob.getJumpControl().jump();
-            }
-            case WALK -> moveToward(step.cell());
-            case STUCK, IN_REACH -> holdStill();
-        }
-    }
-
-    // ---- Steps -----------------------------------------------------------
-
-    /** Jump-stack: at the apex of the jump, fill the cell we just left so we land on it. */
-    private void tickPillar(ServerLevel level) {
-        holdStill();
-        Vec3 me = frame(mob.position());
-        double dx = me.x - (pillarColumn.getX() + 0.5);
-        double dz = me.z - (pillarColumn.getZ() + 0.5);
-        if (dx * dx + dz * dz > 0.6 * 0.6 || (mob.onGround() && me.y < pillarColumn.getY() + 0.5)) {
-            pillarColumn = null;                   // shoved off the column, or landed without placing
-            return;
-        }
-        if (me.y >= pillarColumn.getY() + 1.0 && mob.getDeltaMovement().y <= 0.0) {
-            placeBlock(level, pillarColumn);
-            pillarColumn = null;                   // placed or not, the next tick re-plans
-        }
-    }
-
-    /** Break {@code pos} over a realistic, tool-scaled time, then put its drops in the backpack. */
-    private void tickMine(ServerLevel level, BlockPos pos) {
-        holdStill();
-        lookAtCell(pos);
-        BlockState state = level.getBlockState(pos);
-        if (!pos.equals(breakPos)) {
-            clearBreak();
-            breakPos = pos;
-            mob.equipBetterToolFor(state);
-            breakTotal = MiningMath.breakTicks(state, level, pos, mob.getMainHandItem());
-        }
-        if (breakTicks % SWING_INTERVAL == 0) {
-            mob.swing(InteractionHand.MAIN_HAND);
-        }
-        breakTicks++;
-        level.destroyBlockProgress(mob.getId(), pos, Math.min(9, (int) (breakTicks / (double) breakTotal * 10.0)));
-        if (breakTicks < breakTotal) {
-            return;
-        }
-        if (mobGriefing(level)) {
-            ItemStack tool = mob.getMainHandItem();
-            for (ItemStack drop : Block.getDrops(state, level, pos, level.getBlockEntity(pos), mob, tool)) {
-                ItemStack leftover = EquipmentEvaluator.addToContainer(mob.getInventory(), drop);
-                if (!leftover.isEmpty()) mob.dropAtLocation(leftover);
-            }
-            // Sound at the mob's world position: on a carriage the block's own effects play at its
-            // far-off sub-level coordinates, where nobody hears them.
-            level.playSound(null, mob.blockPosition(), state.getSoundType().getBreakSound(),
-                SoundSource.BLOCKS, 1.0F, 0.85F + mob.getRandom().nextFloat() * 0.1F);
-            level.destroyBlock(pos, /* dropBlock */ false, mob);
-        }
-        clearBreak();
-    }
-
-    /**
-     * Put a backpack block at {@code pos} if the cell is free: replaceable, not the track, and with no
-     * entity in it (never entomb the target, or anything else). Re-checks {@code mobGriefing}.
-     */
-    private boolean placeBlock(ServerLevel level, BlockPos pos) {
-        if (!mobGriefing(level)) return false;
-        int slot = BlockSourcePolicy.firstPlaceableSlot(mob.getInventory());
-        if (slot < 0) return false;
-        BlockState existing = level.getBlockState(pos);
-        if (!existing.canBeReplaced() || BlockSourcePolicy.isProtectedTrackBlock(existing)) return false;
-        Vec3 lo = TrainConfinement.fromBlockFrame(mob, Vec3.atLowerCornerOf(pos));
-        if (!level.getEntities(mob, new AABB(lo, lo.add(1.0, 1.0, 1.0))).isEmpty()) return false;
-
-        ItemStack stack = mob.getInventory().getItem(slot);
-        BlockState state = ((BlockItem) stack.getItem()).getBlock().defaultBlockState();
-        lookAtCell(pos);
-        level.setBlock(pos, state, Block.UPDATE_ALL);
-        stack.shrink(1);
-        if (stack.isEmpty()) mob.getInventory().setItem(slot, ItemStack.EMPTY);
-        mob.swing(InteractionHand.MAIN_HAND);
-        level.playSound(null, mob.blockPosition(), state.getSoundType().getPlaceSound(),
-            SoundSource.BLOCKS, 1.0F, 0.9F + mob.getRandom().nextFloat() * 0.1F);
-        return true;
     }
 
     // ---- Helpers ---------------------------------------------------------
-
-    private ReachPolicy.Cells cells(ServerLevel level) {
-        return new ReachPolicy.Cells() {
-            @Override
-            public boolean solid(BlockPos pos) {
-                return !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
-            }
-
-            @Override
-            public boolean mineable(BlockPos pos) {
-                BlockState state = level.getBlockState(pos);
-                return ReachPolicy.isMineable(state, state.getDestroySpeed(level, pos),
-                    state.hasBlockEntity(), ownsCorrectTool(state));
-            }
-        };
-    }
-
-    /** True if the mob holds or carries a tool that harvests {@code state}. */
-    private boolean ownsCorrectTool(BlockState state) {
-        if (mob.getMainHandItem().isCorrectToolForDrops(state)) return true;
-        var inv = mob.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            if (inv.getItem(i).isCorrectToolForDrops(state)) return true;
-        }
-        return false;
-    }
 
     /** An echo with a loaded ranged weapon that can see its target fights from where it stands. */
     private boolean canStillShoot(LivingEntity target) {
@@ -416,38 +255,4 @@ public final class ReachTargetGoal extends Goal implements DescribableGoal {
         lastProgressTick = mob.tickCount;
     }
 
-    /** Walk to the centre of {@code cell} (a block-frame cell). */
-    private void moveToward(BlockPos cell) {
-        Vec3 w = TrainConfinement.fromBlockFrame(mob, Vec3.atBottomCenterOf(cell));
-        mob.getNavigation().stop();
-        mob.getMoveControl().setWantedPosition(w.x, w.y, w.z, speed);
-    }
-
-    /**
-     * Stop walking (keep falling/jumping) so it stays on the column it's building or mining from. On a
-     * carriage the horizontal motion is left alone: the train carries the mob, and zeroing it would fight
-     * that carry.
-     */
-    private void holdStill() {
-        mob.getNavigation().stop();
-        mob.getMoveControl().setWantedPosition(mob.getX(), mob.getY(), mob.getZ(), 0.0);
-        if (!TrainConfinement.isConfined(mob)) {
-            Vec3 dm = mob.getDeltaMovement();
-            mob.setDeltaMovement(0.0, dm.y, 0.0);
-        }
-    }
-
-    private void lookAtCell(BlockPos cell) {
-        Vec3 w = TrainConfinement.fromBlockFrame(mob, Vec3.atCenterOf(cell));
-        mob.getLookControl().setLookAt(w.x, w.y, w.z);
-    }
-
-    private void clearBreak() {
-        if (breakPos != null) {
-            mob.level().destroyBlockProgress(mob.getId(), breakPos, -1);
-        }
-        breakPos = null;
-        breakTicks = 0;
-        breakTotal = 0;
-    }
 }
