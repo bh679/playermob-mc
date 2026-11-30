@@ -333,12 +333,14 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
             passed = true;       // landed inside, past the Creaking
             return;
         }
+        // Getting further along or further down both count as progress.
+        if (stalled(me.x * dir + (roofY - me.y) * 4.0)) return;
         BlockPos feet = driver.feet(level);
         if (dropColumn == null || dropColumn.getX() != feet.getX() || dropColumn.getZ() != feet.getZ()) {
             dropColumn = interiorBelow(level, feet) ? feet : null;
             if (dropColumn == null) {
                 // Nothing to drop into here (a gap, an open deck): carry on along the roof until there is.
-                if (stalled(me.x * dir)) return;
+                traceOnce("no room below " + feet + ": walking on");
                 countStuck(driver.step(level, new Vec3(me.x + dir * 4.0, me.y, me.z)));
                 return;
             }
@@ -347,13 +349,16 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
         // Only the roof under its feet: the room below was checked to have its own floor (interiorBelow).
         driver.allowShellAbove(below.getY() - 1);
         if (!driver.cells(level).solid(below)) {
+            traceOnce("open below " + below + ": falling");
             driver.holdStill();  // already open under us: let it fall
             return;
         }
         if (driver.cells(level).mineable(below)) {
+            traceOnce("breaking through the roof at " + below + " (" + level.getBlockState(below).getBlock() + ")");
             driver.mine(level, below);
             stuckTicks = 0;
         } else {
+            traceOnce("can't break " + below + " (" + level.getBlockState(below).getBlock() + ")");
             stuckTicks++;
         }
     }
@@ -388,6 +393,16 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
         trace("{} made no progress for {} ticks: giving up the roof route", phase, NO_PROGRESS_TICKS);
         stuckTicks = STUCK_GIVE_UP;
         return true;
+    }
+
+    private String lastNote;
+
+    /** {@link #trace} a line only when it differs from the last one. */
+    private void traceOnce(String note) {
+        if (!note.equals(lastNote)) {
+            lastNote = note;
+            trace("{}", note);
+        }
     }
 
     private void countStuck(ReachPolicy.Step step) {

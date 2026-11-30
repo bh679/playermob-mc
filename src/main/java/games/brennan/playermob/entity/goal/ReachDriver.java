@@ -36,6 +36,8 @@ final class ReachDriver {
     private static final int SWING_INTERVAL = 5;
     /** Ticks between placing blocks, so building reads as deliberate rather than instant. */
     private static final int PLACE_INTERVAL = 6;
+    /** How far (squared) off its column's centre a mob may be and still jump-stack straight up. */
+    private static final double PILLAR_CENTRE_SQR = 0.2 * 0.2;
 
     private final PlayerMobEntity mob;
     private final double speed;
@@ -115,6 +117,14 @@ final class ReachDriver {
                     mine(level, underfoot);
                     break;
                 }
+                // Centre on the column first: half over the next cell, the head catches the ceiling beside
+                // a one-wide shaft and the jump never leaves the ground.
+                double ox = me.x - (feet.getX() + 0.5);
+                double oz = me.z - (feet.getZ() + 0.5);
+                if (ox * ox + oz * oz > PILLAR_CENTRE_SQR) {
+                    moveToward(feet);
+                    break;
+                }
                 if (mob.onGround()) {
                     pillarColumn = feet;
                     mob.getNavigation().stop();
@@ -150,11 +160,20 @@ final class ReachDriver {
         double dx = me.x - (pillarColumn.getX() + 0.5);
         double dz = me.z - (pillarColumn.getZ() + 0.5);
         if (dx * dx + dz * dz > 0.6 * 0.6 || (mob.onGround() && me.y < pillarColumn.getY() + 0.5)) {
+            debug("pillar abandoned col={} me=({},{},{}) drift={} onGround={}", pillarColumn,
+                String.format("%.2f", me.x), String.format("%.2f", me.y), String.format("%.2f", me.z),
+                String.format("%.2f", Math.sqrt(dx * dx + dz * dz)), mob.onGround());
             pillarColumn = null;                   // shoved off the column, or landed without placing
             return;
         }
         if (me.y >= pillarColumn.getY() + 1.0 && mob.getDeltaMovement().y <= 0.0) {
-            placeBlock(level, pillarColumn);
+            boolean placed = placeBlock(level, pillarColumn);
+            if (!placed) {
+                debug("pillar place refused col={} state={} entities={}", pillarColumn,
+                    level.getBlockState(pillarColumn).getBlock(),
+                    level.getEntities(mob, new AABB(TrainConfinement.fromBlockFrame(mob, Vec3.atLowerCornerOf(pillarColumn)),
+                        TrainConfinement.fromBlockFrame(mob, Vec3.atLowerCornerOf(pillarColumn)).add(1, 1, 1))).size());
+            }
             pillarColumn = null;                   // placed or not, the next tick re-plans
         }
     }
@@ -305,5 +324,13 @@ final class ReachDriver {
 
     private Vec3 frame(Vec3 world) {
         return TrainConfinement.toBlockFrame(mob, world);
+    }
+
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+
+    private void debug(String fmt, Object... args) {
+        if (games.brennan.playermob.PlayerMobConfig.debugSpawnLog()) {
+            LOGGER.info("[ReachDriver " + mob.getName().getString() + "] " + fmt, args);
+        }
     }
 }
