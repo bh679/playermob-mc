@@ -210,6 +210,72 @@ public final class ReflexHooks {
         }
     }
 
+    // ---- Quickswap (items) ------------------------------------------------
+
+    /** The player selected hotbar {@code slot} (a {@code SetCarriedItem} packet was handled). */
+    public static void onSlotSelected(Player actor, int slot) {
+        if (!counts(actor)) return;
+        try {
+            ServerPlayer player = (ServerPlayer) actor;
+            tracker(player).onSlotSelected(slot, tick(player));
+        } catch (RuntimeException e) {
+            LOGGER.error("[playermob] reflex slot hook failed", e);
+        }
+    }
+
+    /** The player swapped main hand and offhand. */
+    public static void onOffhandSwap(Player actor) {
+        if (!counts(actor)) return;
+        try {
+            ServerPlayer player = (ServerPlayer) actor;
+            tracker(player).onOffhandSwap(tick(player));
+        } catch (RuntimeException e) {
+            LOGGER.error("[playermob] reflex offhand hook failed", e);
+        }
+    }
+
+    /** The player used what is in hand (swing, use, use on a block). */
+    public static void onItemUse(Player actor) {
+        if (!counts(actor)) return;
+        try {
+            ServerPlayer player = (ServerPlayer) actor;
+            tracker(player).onItemUse(tick(player));
+        } catch (RuntimeException e) {
+            LOGGER.error("[playermob] reflex item-use hook failed", e);
+        }
+    }
+
+    /** A container screen other than the player's own inventory opened. */
+    public static void onContainerOpen(ServerPlayer player) {
+        if (!counts(player)) return;
+        try {
+            tracker(player).onContainerOpen(tick(player));
+        } catch (RuntimeException e) {
+            LOGGER.error("[playermob] reflex container-open hook failed", e);
+        }
+    }
+
+    /** A click was handled; it counts only while a container other than the inventory is open. */
+    public static void onContainerClick(Player actor) {
+        if (!counts(actor) || actor.containerMenu == actor.inventoryMenu) return;
+        try {
+            ServerPlayer player = (ServerPlayer) actor;
+            tracker(player).onContainerClick(tick(player));
+        } catch (RuntimeException e) {
+            LOGGER.error("[playermob] reflex container-click hook failed", e);
+        }
+    }
+
+    /** The player closed a container screen. */
+    public static void onContainerClose(Player actor) {
+        if (!(actor instanceof ServerPlayer player)) return;
+        try {
+            tracker(player).onContainerClose();
+        } catch (RuntimeException e) {
+            LOGGER.error("[playermob] reflex container-close hook failed", e);
+        }
+    }
+
     /** Per-player server tick: pace sample, expiry and window flush. */
     public static void onPlayerTick(ServerPlayer player) {
         if (!counts(player)) {
