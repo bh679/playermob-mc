@@ -99,13 +99,22 @@ final class ReachDriver {
         ReachPolicy.Step step = ReachPolicy.next(feet, me.x, me.y, me.z, dest.x, dest.y, dest.z,
             cells(level), BlockSourcePolicy.hasPlaceableBlock(mob.getInventory()),
             /* canDigDown */ !TrainConfinement.isConfined(mob));
-        if (step.kind() != ReachPolicy.Kind.MINE) {
+        // Standing on a carpet (or anything as thin) the leg cell reads one too high and a pillar block
+        // could only go in at a height a jump never reaches: clear it first.
+        BlockPos underfoot = BlockPos.containing(me.x, me.y, me.z);
+        boolean clearThinFloor = step.kind() == ReachPolicy.Kind.PILLAR
+            && isThinFloor(level, underfoot) && cells(level).mineable(underfoot);
+        if (step.kind() != ReachPolicy.Kind.MINE && !clearThinFloor) {
             clearBreak();
         }
 
         switch (step.kind()) {
             case MINE -> mine(level, step.cell());
             case PILLAR -> {
+                if (clearThinFloor) {
+                    mine(level, underfoot);
+                    break;
+                }
                 if (mob.onGround()) {
                     pillarColumn = feet;
                     mob.getNavigation().stop();
@@ -126,6 +135,12 @@ final class ReachDriver {
             case STUCK, IN_REACH -> holdStill();
         }
         return step;
+    }
+
+    /** A block with collision no taller than a quarter block (carpets, snow layers, pressure plates). */
+    private static boolean isThinFloor(ServerLevel level, BlockPos pos) {
+        var shape = level.getBlockState(pos).getCollisionShape(level, pos);
+        return !shape.isEmpty() && shape.max(net.minecraft.core.Direction.Axis.Y) <= 0.25;
     }
 
     /** Jump-stack: at the apex of the jump, fill the cell we just left so we land on it. */
