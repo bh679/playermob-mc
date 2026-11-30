@@ -27,10 +27,9 @@ class ReflexChannelScoringTest {
         assertTrue(overall > 5);
         for (ReactionChannel channel : new ReactionChannel[] {
                 ReactionChannel.RANGED, ReactionChannel.DEFENCE, ReactionChannel.BUILDING,
-                ReactionChannel.MOVEMENT}) {
+                ReactionChannel.MOVEMENT, ReactionChannel.ITEMS}) {
             assertEquals(0, fast.reactionSpeed(channel), channel.name());
         }
-        assertEquals(overall, fast.reactionSpeed(ReactionChannel.ITEMS), "Items follows overall until it has signals");
         assertEquals(overall, fast.reactionSpeed(ReactionChannel.OVERALL));
     }
 

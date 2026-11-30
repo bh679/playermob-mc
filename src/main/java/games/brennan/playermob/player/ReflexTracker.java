@@ -58,6 +58,16 @@ public final class ReflexTracker {
     /** How often {@link ReflexHooks} flushes the action and pace windows. */
     public static final int FLUSH_TICKS = 400;
 
+    /**
+     * A swap whose item isn't used within this many ticks was put away for later, not swapped to
+     * use: no Quickswap sample, so readying a sword ahead of a fight costs nothing.
+     */
+    static final int SWAP_WINDOW_TICKS = 40;
+    /** A container left this long before the first click was being read, not handled: no sample. */
+    static final int CONTAINER_OPEN_WINDOW_TICKS = 100;
+    /** A pause between two container clicks longer than this is deciding, not handling: no gap. */
+    static final int CONTAINER_GAP_WINDOW_TICKS = 40;
+
     /** Closest pass, in blocks, at which a mob projectile that missed counts as dodged. */
     static final double DODGE_RADIUS = 1.5;
 
@@ -87,6 +97,13 @@ public final class ReflexTracker {
     private int lastActionSecond = Integer.MIN_VALUE;
     private int lastSwingTick = Integer.MIN_VALUE;
     private int lastUseTick = Integer.MIN_VALUE;
+
+    // Quickswap: the open swap (first slot change of a burst) and the open container.
+    private static final int NONE = Integer.MIN_VALUE;
+    private int lastSlot = NONE;
+    private int swapAt = NONE;
+    private int containerOpenAt = NONE;
+    private int lastContainerClickAt = NONE;
 
     // Pace.
     private boolean paceAnchored;
@@ -277,6 +294,86 @@ public final class ReflexTracker {
         return last != Integer.MIN_VALUE && tick >= last && tick - last <= within;
     }
 
+    // ---- Quickswap (items) ------------------------------------------------
+
+    /**
+     * The player selected hotbar {@code slot}. A real change opens a swap that the next use of the
+     * new item resolves; scrolling through several slots keeps the swap open from its FIRST step,
+     * so a slow scroll scores slower than a number key. The very first slot seen only sets the
+     * baseline (the slot the player joined holding).
+     */
+    public void onSlotSelected(int slot, int tick) {
+        boolean changed = lastSlot != NONE && slot != lastSlot;
+        lastSlot = slot;
+        if (changed) {
+            openSwap(tick);
+        }
+    }
+
+    /** The player swapped main hand and offhand (the F key): a swap like a hotbar change. */
+    public void onOffhandSwap(int tick) {
+        openSwap(tick);
+    }
+
+    private void openSwap(int tick) {
+        if (swapAt == NONE || tick < swapAt || tick - swapAt > SWAP_WINDOW_TICKS) {
+            swapAt = tick;
+        }
+    }
+
+    /**
+     * The player used what is in hand — a swing, a use in the air or on a block. Resolves an open
+     * swap into one Quickswap sample when it came within {@value #SWAP_WINDOW_TICKS} ticks.
+     */
+    public void onItemUse(int tick) {
+        if (swapAt == NONE) {
+            return;
+        }
+        int latency = tick - swapAt;
+        swapAt = NONE;
+        if (latency >= 0 && latency <= SWAP_WINDOW_TICKS) {
+            sink.accept(t -> t.withSwapToUse(latency));
+        }
+    }
+
+    /** A container screen opened (a chest, barrel, furnace, a trader — anything but the inventory). */
+    public void onContainerOpen(int tick) {
+        containerOpenAt = tick;
+        lastContainerClickAt = NONE;
+    }
+
+    /**
+     * One click in an open container screen. The first click is timed from the opening; each later
+     * one from the click before. Clicks in the same tick (a double-click collect, a drag) are one
+     * gesture, and a pause past the window is the player deciding, so neither is a sample.
+     */
+    public void onContainerClick(int tick) {
+        if (containerOpenAt == NONE) {
+            return;
+        }
+        if (lastContainerClickAt == NONE) {
+            int latency = tick - containerOpenAt;
+            if (latency >= 0 && latency <= CONTAINER_OPEN_WINDOW_TICKS) {
+                sink.accept(t -> t.withContainerOpen(latency));
+            }
+        } else {
+            int gap = tick - lastContainerClickAt;
+            if (gap <= 0) {
+                return;   // same gesture: keep timing from the gesture's first packet
+            }
+            if (gap <= CONTAINER_GAP_WINDOW_TICKS) {
+                sink.accept(t -> t.withContainerGap(gap));
+            }
+        }
+        lastContainerClickAt = tick;
+    }
+
+    /** The container screen closed. */
+    public void onContainerClose() {
+        containerOpenAt = NONE;
+        lastContainerClickAt = NONE;
+    }
+
     // ---- Pace -------------------------------------------------------------
 
     /**
@@ -317,6 +414,9 @@ public final class ReflexTracker {
     public void expire(int tick) {
         struckAt.values().removeIf(t -> tick - t > STRIKE_WINDOW_TICKS || tick < t);
         lastHurtByAt.values().removeIf(t -> tick - t > FIRST_HIT_QUIET_TICKS || tick < t);
+        if (swapAt != NONE && (tick - swapAt > SWAP_WINDOW_TICKS || tick < swapAt)) {
+            swapAt = NONE;
+        }
         Iterator<Opener> open = openFirstHits.values().iterator();
         while (open.hasNext()) {
             Opener opener = open.next();
