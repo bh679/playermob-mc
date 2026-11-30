@@ -316,7 +316,8 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
     private void tickRoof(ServerLevel level) {
         Vec3 me = frame(mob.position());
         double targetX = frame(creaking.position()).x + dir * ROOF_PAST;
-        if ((targetX - me.x) * dir <= 0.5 && mob.onGround()) {
+        // Within the planner's 2-block "in reach" of the drop point counts as there (it stops walking).
+        if ((targetX - me.x) * dir <= ReachPolicy.MELEE_RANGE && mob.onGround()) {
             dropColumn = null;
             enter(Phase.DROP);
             return;
