@@ -1,0 +1,411 @@
+package games.brennan.playermob.entity.goal;
+
+import com.mojang.logging.LogUtils;
+import games.brennan.playermob.PlayerMobConfig;
+import games.brennan.playermob.compat.GameRuleCompat;
+import games.brennan.playermob.compat.TrainConfinement;
+import games.brennan.playermob.entity.CreakingHuntPolicy;
+import games.brennan.playermob.entity.CreakingHuntPolicy.Stance;
+import games.brennan.playermob.entity.CreakingSense;
+import games.brennan.playermob.entity.PlayerMobEntity;
+import games.brennan.playermob.entity.ReachPolicy;
+import games.brennan.playermob.entity.ReactionChannel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.WeakHashMap;
+
+/**
+ * Getting past a Creaking on a Dungeon Train without fighting it — what a PlayerMob that isn't
+ * aggressive enough to {@link CreakingHuntGoal take it on} does ({@link CreakingHuntPolicy#stanceFor}):
+ * <ul>
+ *   <li><b>Run past</b> (Fight/Flight 3–5): sprint through its room into the next carriage.</li>
+ *   <li><b>Avoid</b> (0–2): back off into the carriage before its room and hide, watching it. Slip past
+ *       only when the way through stays well clear of it ({@link CreakingHuntPolicy#routeClear}). If no
+ *       opening comes and the mob is handy at building ({@link CreakingHuntPolicy#mayGoOverTop}), go
+ *       over the top instead: dig up through the ceiling, pillar onto the roof, walk it past the
+ *       Creaking's room and break back in through the roof.</li>
+ * </ul>
+ *
+ * <p>Train only, and only for a Creaking ahead of the mob in its march direction (or in its own room).
+ * Off a train an unaggressive mob just flees or fights as it always has. <b>Priority 1</b>, ahead of the
+ * hunt and flee goals; {@link FleeFromCategoryGoal} stands aside for it via {@link #wouldPass}. All block
+ * work is in the carriage's block frame and goes through the shared {@link ReachDriver}.</p>
+ */
+public final class CreakingPassGoal extends Goal implements DescribableGoal {
+
+    private enum Phase { RUN, HIDE, CLIMB, ROOF, DROP }
+
+    private static final int SCAN_INTERVAL = 5;
+    /** Sprint speed through the Creaking's room. */
+    private static final double RUN_SPEED = 1.3;
+    /** Re-issue the run/retreat path this often. */
+    private static final int REPATH_TICKS = 10;
+    /** An avoiding mob closer than this to the Creaking mid-run turns back to hide. */
+    private static final double ABORT_DIST = 2.5;
+    /** An avoiding mob closer than this backs further off before hiding. */
+    private static final double HIDE_DIST = 6.0;
+    /** How long an avoiding mob waits for an opening before going over the top (10 s). */
+    private static final int WAIT_TICKS = 200;
+    /** Give up a run that hasn't got past in this long (15 s). */
+    private static final int RUN_TICKS = 300;
+    /** Give up the roof route after this long (45 s). */
+    private static final int ROOF_TICKS = 900;
+    /** Give up hiding after this long (60 s); it re-evaluates afresh after the pause. */
+    private static final int HIDE_TICKS = 1200;
+    /** Consecutive "no possible step" ticks on the roof route before giving up. */
+    private static final int STUCK_GIVE_UP = 40;
+    /** How far past the Creaking (blocks, along the march) the roof walk aims before dropping in. */
+    private static final double ROOF_PAST = 7.0;
+    /** How far down from the roof a drop-in looks for the room's floor. */
+    private static final int DROP_SCAN = 6;
+    /** After a pass ends without getting by, leave the Creaking to fight-or-flight for this long. */
+    private static final int GIVE_UP_COOLDOWN = 200;
+
+    private static final Map<Entity, Long> PAUSED_UNTIL = new WeakHashMap<>();
+    private static final Logger LOGGER = LogUtils.getLogger();
+
+    private final PlayerMobEntity mob;
+    private final ReachDriver driver;
+
+    private Entity creaking;
+    private Stance stance = Stance.ENGAGE;
+    private Phase phase = Phase.RUN;
+    private int dir;
+    private int scanCountdown;
+    private int phaseTicks;
+    private int stuckTicks;
+    private boolean roofTried;
+    private boolean passed;
+    private Integer roofY;
+    private BlockPos dropColumn;
+
+    public CreakingPassGoal(PlayerMobEntity mob) {
+        this.mob = mob;
+        this.driver = new ReachDriver(mob, 1.0);
+        setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
+    }
+
+    @Override
+    public String objective() {
+        return switch (phase) {
+            case RUN -> "Running past the Creaking";
+            case HIDE -> "Hiding from the Creaking";
+            case CLIMB, ROOF, DROP -> "Going over the top";
+        };
+    }
+
+    @Override
+    public String subObjective() {
+        return switch (phase) {
+            case HIDE -> "waiting for a way past";
+            case CLIMB -> "climbing";
+            case ROOF -> "on the roof";
+            case DROP -> "dropping in";
+            case RUN -> null;
+        };
+    }
+
+    // ---- When -------------------------------------------------------------
+
+    /**
+     * Whether {@code mob} would rather get past {@code creaking} than deal with it: it's a Creaking
+     * ahead of the mob on its train, and the mob isn't aggressive enough to take it on. Lets
+     * {@link FleeFromCategoryGoal} stand aside for it.
+     */
+    public static boolean wouldPass(PlayerMobEntity mob, Entity creaking) {
+        return CreakingSense.isCreaking(creaking) && mayPass(mob) && isAhead(mob, creaking);
+    }
+
+    private static boolean mayPass(PlayerMobEntity mob) {
+        return PlayerMobConfig.creakingHunt()
+            && CreakingHuntPolicy.stanceFor(mob.fightFlight()) != Stance.ENGAGE
+            && TrainConfinement.isConfined(mob)
+            && mob.effectiveTrainMarchDir() != 0
+            && mob.level().getGameTime() >= PAUSED_UNTIL.getOrDefault(mob, 0L);
+    }
+
+    /** In the mob's frame, in its own room or a room ahead along its march, and near enough to matter. */
+    private static boolean isAhead(PlayerMobEntity mob, Entity creaking) {
+        if (!creaking.isAlive() || !TrainConfinement.sharesBlockFrame(mob, creaking)) return false;
+        if (creaking.distanceToSqr(mob) > CreakingHuntPolicy.ENGAGE_RANGE * CreakingHuntPolicy.ENGAGE_RANGE) {
+            return false;
+        }
+        int mine = TrainConfinement.carriageIndex(mob);
+        int theirs = TrainConfinement.carriageIndex(creaking);
+        if (mine == TrainConfinement.NO_CARRIAGE || theirs == TrainConfinement.NO_CARRIAGE) return false;
+        return (theirs - mine) * mob.effectiveTrainMarchDir() >= 0;
+    }
+
+    @Override
+    public boolean canUse() {
+        if (--scanCountdown > 0 || mob.isRecovering()) return false;
+        scanCountdown = SCAN_INTERVAL;
+        if (!mayPass(mob)) return false;
+        Entity found = nearestAhead();
+        if (found == null) return false;
+        creaking = found;
+        stance = CreakingHuntPolicy.stanceFor(mob.fightFlight());
+        dir = mob.effectiveTrainMarchDir();
+        return true;
+    }
+
+    @Override
+    public boolean canContinueToUse() {
+        if (passed || creaking == null || !creaking.isAlive() || creaking.isRemoved()) return false;
+        if (!PlayerMobConfig.creakingHunt() || !TrainConfinement.isConfined(mob)) return false;
+        if (!TrainConfinement.sharesBlockFrame(mob, creaking)) return false;
+        return switch (phase) {
+            case RUN -> phaseTicks < RUN_TICKS;
+            case HIDE -> phaseTicks < HIDE_TICKS;
+            case CLIMB, ROOF, DROP -> phaseTicks < ROOF_TICKS && stuckTicks < STUCK_GIVE_UP;
+        };
+    }
+
+    @Override
+    public void start() {
+        passed = false;
+        roofTried = false;
+        roofY = null;
+        dropColumn = null;
+        stuckTicks = 0;
+        driver.reset();
+        dropCreakingTarget();
+        Vec3 c = frame(creaking.position());
+        boolean clear = CreakingHuntPolicy.routeClear(frame(mob.position()).x, c.x + dir * ROOF_PAST, laneZ(), c.x, c.z);
+        enter(stance == Stance.RUN_PAST || clear ? Phase.RUN : Phase.HIDE);
+        trace("start stance={} phase={} creakingRoom={} myRoom={}", stance, phase,
+            TrainConfinement.carriageIndex(creaking), TrainConfinement.carriageIndex(mob));
+    }
+
+    @Override
+    public void stop() {
+        trace("stop passed={} phase={} ticks={}", passed, phase, phaseTicks);
+        if (!passed && creaking != null && creaking.isAlive()) {
+            PAUSED_UNTIL.put(mob, mob.level().getGameTime() + GIVE_UP_COOLDOWN);
+        }
+        mob.setCrouching(false);
+        mob.setSprinting(false);
+        mob.getNavigation().stop();
+        driver.reset();
+        creaking = null;
+    }
+
+    @Override
+    public boolean requiresUpdateEveryTick() {
+        return true;
+    }
+
+    // ---- Acting -----------------------------------------------------------
+
+    @Override
+    public void tick() {
+        if (!(mob.level() instanceof ServerLevel level)) return;
+        phaseTicks++;
+        dropCreakingTarget();
+        switch (phase) {
+            case RUN -> tickRun();
+            case HIDE -> tickHide(level);
+            case CLIMB -> tickClimb(level);
+            case ROOF -> tickRoof(level);
+            case DROP -> tickDrop(level);
+        }
+    }
+
+    /** Sprint room to room until one room past the Creaking's. */
+    private void tickRun() {
+        if (roomsPast() >= 1) {
+            passed = true;
+            return;
+        }
+        if (stance == Stance.AVOID && mob.distanceTo(creaking) < ABORT_DIST) {
+            enter(Phase.HIDE);   // it's in the way after all: back off
+            return;
+        }
+        Vec3 next = TrainConfinement.nextCarriageTarget(mob, dir);
+        if (next == null) {
+            passed = true;       // group boundary: the gap goal takes it across, away from the Creaking
+            return;
+        }
+        mob.setSprinting(true);
+        if (phaseTicks % REPATH_TICKS == 1 || mob.getNavigation().isDone()) {
+            mob.getNavigation().moveTo(next.x, next.y, next.z, RUN_SPEED);
+        }
+    }
+
+    /** Back off into the room before the Creaking's, crouch, watch it, and wait for an opening. */
+    private void tickHide(ServerLevel level) {
+        mob.getLookControl().setLookAt(creaking, 30.0F, 30.0F);
+        boolean inItsRoom = roomsPast() >= 0;
+        if (inItsRoom || mob.distanceTo(creaking) < HIDE_DIST) {
+            mob.setCrouching(false);
+            Vec3 back = TrainConfinement.nextCarriageTarget(mob, -dir);
+            if (back != null && (phaseTicks % REPATH_TICKS == 1 || mob.getNavigation().isDone())) {
+                mob.getNavigation().moveTo(back.x, back.y, back.z, RUN_SPEED);
+            }
+            return;
+        }
+        mob.getNavigation().stop();
+        mob.setCrouching(true);
+        if (phaseTicks % REPATH_TICKS != 0) return;
+        Vec3 c = frame(creaking.position());
+        if (CreakingHuntPolicy.routeClear(frame(mob.position()).x, c.x + dir * ROOF_PAST, laneZ(), c.x, c.z)) {
+            mob.setCrouching(false);
+            enter(Phase.RUN);
+            return;
+        }
+        if (phaseTicks >= WAIT_TICKS && !roofTried
+                && CreakingHuntPolicy.mayGoOverTop(mob.reactionSpeed(ReactionChannel.BUILDING))
+                && GameRuleCompat.mobGriefing(level)) {
+            roofTried = true;
+            roofY = roofAbove(level);
+            if (roofY != null) {
+                mob.setCrouching(false);
+                enter(Phase.CLIMB);
+            } else {
+                trace("no roof to climb onto here");
+            }
+        }
+    }
+
+    /** Dig up through the ceiling and pillar onto the roof. */
+    private void tickClimb(ServerLevel level) {
+        Vec3 me = frame(mob.position());
+        if (mob.onGround() && me.y >= roofY - 0.2) {
+            enter(Phase.ROOF);
+            return;
+        }
+        BlockPos feet = driver.feet(level);
+        countStuck(driver.step(level, new Vec3(feet.getX() + 0.5, roofY, feet.getZ() + 0.5)));
+    }
+
+    /** Walk the roof until past the Creaking's room, then drop in. */
+    private void tickRoof(ServerLevel level) {
+        Vec3 me = frame(mob.position());
+        double targetX = frame(creaking.position()).x + dir * ROOF_PAST;
+        if ((targetX - me.x) * dir <= 0.5 && mob.onGround()) {
+            dropColumn = null;
+            enter(Phase.DROP);
+            return;
+        }
+        countStuck(driver.step(level, new Vec3(targetX, me.y, me.z)));
+    }
+
+    /** Break down through the roof into the room below, then carry on from there. */
+    private void tickDrop(ServerLevel level) {
+        Vec3 me = frame(mob.position());
+        if (me.y < roofY - 1.5) {
+            passed = true;       // landed inside, past the Creaking
+            return;
+        }
+        BlockPos feet = driver.feet(level);
+        if (dropColumn == null || dropColumn.getX() != feet.getX() || dropColumn.getZ() != feet.getZ()) {
+            dropColumn = interiorBelow(level, feet) ? feet : null;
+            if (dropColumn == null) {
+                // Nothing to drop into here (a gap or an open deck): edge one block further on.
+                countStuck(driver.step(level, new Vec3(me.x + dir * 1.5, me.y, me.z)));
+                return;
+            }
+        }
+        BlockPos below = feet.below();
+        if (!driver.cells(level).solid(below)) {
+            driver.holdStill();  // already open under us: let it fall
+            return;
+        }
+        if (driver.cells(level).mineable(below)) {
+            driver.mine(level, below);
+            stuckTicks = 0;
+        } else {
+            stuckTicks++;
+        }
+    }
+
+    // ---- Helpers ----------------------------------------------------------
+
+    private void enter(Phase next) {
+        phase = next;
+        phaseTicks = 0;
+        stuckTicks = 0;
+        driver.clearBreak();
+        mob.getNavigation().stop();
+        trace("phase {}", next);
+    }
+
+    private void countStuck(ReachPolicy.Step step) {
+        if (step != null) stuckTicks = step.kind() == ReachPolicy.Kind.STUCK ? stuckTicks + 1 : 0;
+    }
+
+    /** How many rooms the mob is past the Creaking's along its march (negative: still before it). */
+    private int roomsPast() {
+        return (TrainConfinement.carriageIndex(mob) - TrainConfinement.carriageIndex(creaking)) * dir;
+    }
+
+    /** A Creaking-facing mob never keeps it as a target here: it isn't fighting it. */
+    private void dropCreakingTarget() {
+        if (creaking != null && mob.getTarget() == creaking) mob.setTarget(null);
+    }
+
+    private Entity nearestAhead() {
+        AABB box = mob.getBoundingBox().inflate(CreakingHuntPolicy.ENGAGE_RANGE);
+        Entity best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (Entity e : mob.level().getEntities(mob, box, CreakingSense::isCreaking)) {
+            double d = e.distanceToSqr(mob);
+            if (d < bestDist && isAhead(mob, e)) {
+                best = e;
+                bestDist = d;
+            }
+        }
+        return best;
+    }
+
+    /** The roof's standing height above the mob's head, in the block frame, or null. */
+    private Integer roofAbove(ServerLevel level) {
+        BlockPos head = BlockPos.containing(frame(mob.getEyePosition()));
+        if (!CreakingSense.areaLoaded(level, head, head)) return null;
+        return CreakingHuntPolicy.roofStandY(head.getY(), y -> {
+            BlockPos p = new BlockPos(head.getX(), y, head.getZ());
+            return !level.getBlockState(p).getCollisionShape(level, p).isEmpty();
+        });
+    }
+
+    /**
+     * Whether breaking down from {@code feet} lands in a room: somewhere below the roof there are two
+     * clear cells with a floor under them, within {@link #DROP_SCAN}. Never true over a gap or the track.
+     */
+    private boolean interiorBelow(ServerLevel level, BlockPos feet) {
+        if (!CreakingSense.areaLoaded(level, feet, feet)) return false;
+        var cells = driver.cells(level);
+        for (int d = 2; d <= DROP_SCAN; d++) {
+            BlockPos p = feet.below(d);
+            if (!cells.solid(p) && !cells.solid(p.above()) && cells.solid(p.below())) return true;
+        }
+        return false;
+    }
+
+    /** The Z of the room's centre line, in the block frame. */
+    private double laneZ() {
+        Vec3 next = TrainConfinement.nextCarriageTarget(mob, dir);
+        return next != null ? frame(next).z : frame(mob.position()).z;
+    }
+
+    private Vec3 frame(Vec3 world) {
+        return TrainConfinement.toBlockFrame(mob, world);
+    }
+
+    private void trace(String fmt, Object... args) {
+        if (PlayerMobConfig.debugSpawnLog()) {
+            Object[] all = new Object[args.length + 1];
+            all[0] = mob.getName().getString();
+            System.arraycopy(args, 0, all, 1, args.length);
+            LOGGER.info("[CreakingPass " + "{}] " + fmt, all);
+        }
+    }
+}

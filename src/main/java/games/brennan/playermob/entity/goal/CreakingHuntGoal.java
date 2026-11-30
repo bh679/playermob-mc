@@ -122,6 +122,8 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
     /** The mob-only half of {@link #wouldHunt}: feature on, quick enough, not paused. Cheap. */
     private static boolean mayHunt(PlayerMobEntity mob) {
         return PlayerMobConfig.creakingHunt()
+            // Only a mob aggressive enough to take a Creaking on (CreakingPassGoal handles the rest).
+            && CreakingHuntPolicy.stanceFor(mob.fightFlight()) == CreakingHuntPolicy.Stance.ENGAGE
             && mob.level() instanceof ServerLevel level && GameRuleCompat.mobGriefing(level)
             && CreakingHuntPolicy.tierFor(mob.reactionSpeed()) != Tier.FIGHT_OR_FLEE
             && level.getGameTime() >= PAUSED_UNTIL.getOrDefault(mob, 0L);

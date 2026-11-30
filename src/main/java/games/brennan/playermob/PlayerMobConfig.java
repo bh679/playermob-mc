@@ -426,10 +426,10 @@ public final class PlayerMobConfig {
     }
 
     /**
-     * When true (default), a PlayerMob facing a Creaking goes after its heart, how cleverly depending on
-     * its reaction speed: slow ones just fight or run, middling ones break the pale oak logs they can see
-     * until they find the heart, quick ones head straight for the heart and dig to it. Also requires the
-     * {@code mobGriefing} gamerule. See {@code CreakingHuntGoal}.
+     * When true (default), a PlayerMob deals with a Creaking by its aggression: on a train a timid one
+     * gets past it (hide and slip by, or over the roof) and a middling one sprints past; an aggressive one
+     * goes after its heart, as cleverly as its reaction speed allows. Block breaking also requires the
+     * {@code mobGriefing} gamerule. See {@code CreakingPassGoal}, {@code CreakingHuntGoal}.
      */
     public static boolean creakingHunt() {
         return creakingHunt;
@@ -1169,10 +1169,12 @@ public final class PlayerMobConfig {
             .append("#   up with blocks from its backpack and tunnels through anything its tools can break (never\n")
             .append("#   train track, a carriage floor, containers, or unbreakable blocks). Also requires the\n")
             .append("#   mobGriefing gamerule. Default true.\n")
-            .append("# creakingHunt: when true, a PlayerMob facing a Creaking goes after its heart, as cleverly as\n")
-            .append("#   its reaction speed allows: slow mobs (0-3) just fight or run; middling ones (4-7) break the\n")
-            .append("#   pale oak logs they can see until they find the heart; quick ones (8-10) head straight for\n")
-            .append("#   the heart and dig through whatever is in the way. Also requires the mobGriefing gamerule.\n")
+            .append("# creakingHunt: when true, a PlayerMob deals with a Creaking by its aggression (Fight/Flight).\n")
+            .append("#   On a train, timid mobs (0-2) hide and slip past, or go over the carriage roof if they are\n")
+            .append("#   handy builders; middling ones (3-5) sprint past. Aggressive ones (6-10) go after its heart,\n")
+            .append("#   as cleverly as their reaction speed allows: slow (0-3) just fight; middling (4-7) break the\n")
+            .append("#   pale oak wood they can see until they find the heart; quick (8-10) dig straight to it.\n")
+            .append("#   Breaking blocks also requires the mobGriefing gamerule.\n")
             .append("#   Toggle live with /playermob creakinghunt on|off (session override). Default true.\n")
             .append("# flintAndSteelCombat: when true, a PlayerMob carrying flint and steel uses it like a player\n")
             .append("#   would. Hunting: it lights the block a food animal is standing on just before the killing\n")

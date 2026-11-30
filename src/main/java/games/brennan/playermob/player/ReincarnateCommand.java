@@ -1214,16 +1214,16 @@ public final class ReincarnateCommand {
     /** {@code /playermob creakinghunt} — report whether PlayerMobs go after a Creaking's heart. */
     private static int queryCreakingHunt(CommandContext<CommandSourceStack> ctx) {
         boolean on = PlayerMobConfig.creakingHunt();
-        ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob Creaking-heart hunting is "
-            + (on ? "ON — quicker mobs break pale oak logs to find a Creaking's heart"
-                  : "OFF — mobs just fight or run from a Creaking") + "."), false);
+        ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob Creaking handling is "
+            + (on ? "ON: aggressive mobs go for a Creaking's heart, timid ones get past it"
+                  : "OFF: mobs just fight or run from a Creaking") + "."), false);
         return 1;
     }
 
     /** {@code /playermob creakinghunt on|off} — flip Creaking-heart hunting for this session. */
     private static int setCreakingHunt(CommandContext<CommandSourceStack> ctx, boolean enabled) {
         PlayerMobConfig.setCreakingHunt(enabled);
-        ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob Creaking-heart hunting "
+        ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob Creaking handling "
             + (enabled ? "enabled" : "disabled") + " for this session."), false);
         return 1;
     }
