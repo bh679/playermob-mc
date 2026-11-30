@@ -65,8 +65,10 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
     private static final int HIDE_TICKS = 1200;
     /** Consecutive "no possible step" ticks on the roof route before giving up. */
     private static final int STUCK_GIVE_UP = 40;
-    /** How far past the Creaking (blocks, along the march) the roof walk aims before dropping in. */
+    /** How far past the Creaking (blocks, along the march) the clear-route check looks. */
     private static final double ROOF_PAST = 7.0;
+    /** How far into the room after the Creaking's the roof walk goes before dropping in. */
+    private static final double DROP_INSET = 3.0;
     /** How far down from the roof a drop-in looks for the room's floor. */
     private static final int DROP_SCAN = 6;
     /** How long the goal stands aside at a group boundary so the gap goal can leap it. */
@@ -96,6 +98,7 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
     private boolean passed;
     private Integer roofY;
     private BlockPos dropColumn;
+    private Double pastWallX;
     private ReachPolicy.Kind lastStep;
     private BlockPos lastCell;
 
@@ -187,6 +190,7 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
         roofTried = false;
         roofY = null;
         dropColumn = null;
+        pastWallX = null;
         stuckTicks = 0;
         driver.reset();
         dropCreakingTarget();
@@ -312,18 +316,22 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
         countStuck(driver.step(level, new Vec3(feet.getX() + 0.5, roofY + 1, feet.getZ() + 0.5)));
     }
 
-    /** Walk the roof until past the Creaking's room, then drop in. */
+    /**
+     * Walk the roof until over the room after the Creaking's, a few blocks in from its wall, then drop in.
+     * Rooms are told apart by the train's own room index under the mob, not by distance from the Creaking.
+     */
     private void tickRoof(ServerLevel level) {
         Vec3 me = frame(mob.position());
-        double targetX = frame(creaking.position()).x + dir * ROOF_PAST;
-        // Within the planner's 2-block "in reach" of the drop point counts as there (it stops walking).
-        if ((targetX - me.x) * dir <= ReachPolicy.MELEE_RANGE && mob.onGround()) {
-            dropColumn = null;
-            enter(Phase.DROP);
-            return;
+        if (roomsPast() >= 1 && mob.onGround()) {
+            if (pastWallX == null) pastWallX = me.x;
+            if ((me.x - pastWallX) * dir >= DROP_INSET) {
+                dropColumn = null;
+                enter(Phase.DROP);
+                return;
+            }
         }
         if (stalled(me.x * dir)) return;
-        countStuck(driver.step(level, new Vec3(targetX, me.y, me.z)));
+        countStuck(driver.step(level, new Vec3(me.x + dir * 4.0, me.y, me.z)));
     }
 
     /** Break down through the roof into the room below, then carry on from there. */
@@ -350,7 +358,7 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
         driver.allowShellAbove(below.getY() - 1);
         if (!driver.cells(level).solid(below)) {
             traceOnce("open below " + below + ": falling");
-            driver.holdStill();  // already open under us: let it fall
+            driver.moveToward(feet);   // centre over the hole: a mob on its rim never falls in
             return;
         }
         if (driver.cells(level).mineable(below)) {
