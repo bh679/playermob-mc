@@ -8,8 +8,9 @@ package games.brennan.playermob.entity;
  * <ul>
  *   <li><b>0–3 {@link Tier#FIGHT_OR_FLEE}</b> — no idea: it fights or runs like from any hostile.</li>
  *   <li><b>4–7 {@link Tier#SEARCH_LOGS}</b> — knows the heart is in the wood, not where: it breaks the
- *       pale oak logs it can see, one by one, and the heart as soon as it sees it. It never digs
- *       through other blocks to get at one. The neutral default 5 lands here.</li>
+ *       pale oak logs it can see, one by one (and the pale oak leaves wrapped round them, when no
+ *       wood is in view), and the heart as soon as it sees it. It never digs through other blocks
+ *       to get at one. The neutral default 5 lands here.</li>
  *   <li><b>8–10 {@link Tier#GO_FOR_HEART}</b> — knows exactly: heads straight for the heart and mines
  *       through whatever is in the way.</li>
  * </ul>
@@ -38,7 +39,7 @@ public final class CreakingHuntPolicy {
         MINE_HEART,
         /** Make for the heart, digging through anything in the way (high tier). */
         DIG_TO_HEART,
-        /** Mine the nearest pale oak log in sight. */
+        /** Mine the nearest pale oak log in sight (or, with none in view, leaves wrapped round one). */
         MINE_LOG,
         /** Nothing to do here: hand back to fight or flight. */
         GIVE_UP

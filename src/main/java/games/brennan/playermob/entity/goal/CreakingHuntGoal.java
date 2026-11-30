@@ -127,7 +127,11 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
         LivingEntity target = mob.getTarget();
         if (target != null && !CreakingSense.isCreaking(target)) return false;   // busy with a real fight
         Entity found = CreakingSense.isCreaking(target) ? target : threateningCreaking();
-        if (found == null || !wouldHunt(mob, found) || !TrainConfinement.sharesBlockFrame(mob, found)) return false;
+        if (found == null || !wouldHunt(mob, found)) return false;
+        if (!TrainConfinement.sharesBlockFrame(mob, found)) {
+            trace("skip: Creaking not in this mob's block frame");
+            return false;
+        }
 
         creaking = found;
         tier = CreakingHuntPolicy.tierFor(mob.reactionSpeed());
@@ -137,6 +141,8 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
         if (!(mob.level() instanceof ServerLevel level)) return false;
         replan(level);
         if (action == Action.GIVE_UP) {
+            trace("skip: nothing to do tier={} home={} heart={} eye={}", tier,
+                CreakingSense.homePos(creaking), heart, BlockPos.containing(eyeFrame()));
             // Nothing it can do about this one from here: let fight-or-flight have it for a while.
             PAUSED_UNTIL.put(mob, level.getGameTime() + GIVE_UP_COOLDOWN);
             return false;
@@ -255,31 +261,36 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
         int r = CreakingHuntPolicy.LOG_SEARCH_RADIUS;
         BlockPos min = centre.offset(-r, -r, -r);
         BlockPos max = centre.offset(r, r, r);
-        if (!CreakingSense.areaLoaded(level, min, max)) return new Nearby(null, null);
         List<BlockPos> logs = new ArrayList<>();
+        List<BlockPos> leaves = new ArrayList<>();
         List<BlockPos> hearts = new ArrayList<>();
-        for (BlockPos p : BlockPos.betweenClosed(min, max)) {
-            var state = level.getBlockState(p);
+        CreakingSense.forLoaded(level, min, max, (p, state) -> {
             if (CreakingSense.isHeart(state)) {
                 hearts.add(p.immutable());
             } else if (!writtenOff.contains(p) && CreakingSense.isHeartHolder(state)) {
                 logs.add(p.immutable());
+            } else if (!writtenOff.contains(p) && CreakingSense.isHidingLeaves(level, p, state)) {
+                leaves.add(p.immutable());
             }
-        }
+        });
         for (BlockPos h : hearts) {
             if (CreakingSense.canSee(level, mob, eye, h)) {
                 return new Nearby(h, null);
             }
         }
-        logs.sort(Comparator.comparingDouble(p -> Vec3.atCenterOf(p).distanceToSqr(eye)));
+        // Wood first; failing that, the pale oak leaves wrapped round it, to uncover more wood.
+        BlockPos log = nearestVisible(level, eye, logs);
+        return new Nearby(null, log != null ? log : nearestVisible(level, eye, leaves));
+    }
+
+    private BlockPos nearestVisible(ServerLevel level, Vec3 eye, List<BlockPos> cells) {
+        cells.sort(Comparator.comparingDouble(p -> Vec3.atCenterOf(p).distanceToSqr(eye)));
         int checks = 0;
-        for (BlockPos p : logs) {
+        for (BlockPos p : cells) {
             if (checks++ >= MAX_SIGHT_CHECKS) break;
-            if (CreakingSense.canSee(level, mob, eye, p)) {
-                return new Nearby(null, p);
-            }
+            if (CreakingSense.canSee(level, mob, eye, p)) return p;
         }
-        return new Nearby(null, null);
+        return null;
     }
 
     /**
@@ -340,7 +351,11 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
                 return;
             }
         }
-        ReachPolicy.Step step = driver.step(level, Vec3.atBottomCenterOf(goal));
+        // Head for the floor beside the heart, not the heart's own cell: a heart up in a wall would
+        // otherwise read as "pillar up to it", and with no blocks to pillar with that is stuck. Once
+        // close, the heart is in mining reach from the floor.
+        double floorY = Math.min(goal.getY(), frame(mob.position()).y);
+        ReachPolicy.Step step = driver.step(level, new Vec3(goal.getX() + 0.5, floorY, goal.getZ() + 0.5));
         if (step != null) {
             stuckTicks = step.kind() == ReachPolicy.Kind.STUCK ? stuckTicks + 1 : 0;
         }

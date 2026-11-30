@@ -39,6 +39,7 @@ public final class CreakingSense {
     // Ids compared as strings so this compiles across ResourceLocation (≤1.21) and Identifier (26.x).
     private static final String CREAKING = "minecraft:creaking";
     private static final String HEART = "minecraft:creaking_heart";
+    private static final String PALE_LEAVES = "minecraft:pale_oak_leaves";
     private static final TagKey<Block> HEART_HOLDERS =
         TagKey.create(Registries.BLOCK, RegistryCompat.id("minecraft", "creaking_heart_holders"));
 
@@ -54,6 +55,23 @@ public final class CreakingSense {
 
     public static boolean isHeart(BlockState state) {
         return HEART.equals(String.valueOf(BuiltInRegistries.BLOCK.getKey(state.getBlock())));
+    }
+
+    /** Pale oak leaves — what wraps the wood of a pale oak (and a carriage's Creaking room). */
+    public static boolean isPaleLeaves(BlockState state) {
+        return PALE_LEAVES.equals(String.valueOf(BuiltInRegistries.BLOCK.getKey(state.getBlock())));
+    }
+
+    /** Pale oak leaves touching a pale oak log or a heart: foliage that may be hiding the heart. */
+    public static boolean isHidingLeaves(Level level, BlockPos pos, BlockState state) {
+        if (!isPaleLeaves(state)) return false;
+        for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+            BlockPos np = pos.relative(d);
+            if (!areaLoaded(level, np, np)) continue;
+            BlockState n = level.getBlockState(np);
+            if (isHeartHolder(n) || isHeart(n)) return true;
+        }
+        return false;
     }
 
     /** A pale oak log (or wood) — what a heart hides in. */
@@ -103,30 +121,55 @@ public final class CreakingSense {
         return true;
     }
 
-    /** The nearest heart block within {@code radius} of {@code centre}, or {@code null} (also if not loaded). */
-    public static BlockPos scanForHeart(Level level, BlockPos centre, int radius) {
-        BlockPos min = centre.offset(-radius, -radius, -radius);
-        BlockPos max = centre.offset(radius, radius, radius);
-        if (!areaLoaded(level, min, max)) return null;
-        BlockPos best = null;
-        double bestDist = Double.MAX_VALUE;
-        for (BlockPos p : BlockPos.betweenClosed(min, max)) {
-            if (isHeart(level.getBlockState(p))) {
-                double d = p.distSqr(centre);
-                if (d < bestDist) {
-                    bestDist = d;
-                    best = p.immutable();
+    /**
+     * Visit every block in {@code [min, max]} whose chunk is already loaded; unloaded chunks are skipped,
+     * never loaded. A carriage's plot only has chunks where the carriage is, so a box around a mob on a
+     * train routinely pokes into chunks that don't exist.
+     */
+    public static void forLoaded(Level level, BlockPos min, BlockPos max,
+                                 java.util.function.BiConsumer<BlockPos, BlockState> visit) {
+        for (int cx = SectionPos.blockToSectionCoord(min.getX()); cx <= SectionPos.blockToSectionCoord(max.getX()); cx++) {
+            for (int cz = SectionPos.blockToSectionCoord(min.getZ()); cz <= SectionPos.blockToSectionCoord(max.getZ()); cz++) {
+                if (level.getChunkSource().getChunkNow(cx, cz) == null) continue;
+                int x0 = Math.max(min.getX(), SectionPos.sectionToBlockCoord(cx));
+                int x1 = Math.min(max.getX(), SectionPos.sectionToBlockCoord(cx) + 15);
+                int z0 = Math.max(min.getZ(), SectionPos.sectionToBlockCoord(cz));
+                int z1 = Math.min(max.getZ(), SectionPos.sectionToBlockCoord(cz) + 15);
+                for (BlockPos p : BlockPos.betweenClosed(x0, min.getY(), z0, x1, max.getY(), z1)) {
+                    visit.accept(p, level.getBlockState(p));
                 }
             }
         }
-        return best;
+    }
+
+    /** The nearest heart block within {@code radius} of {@code centre}, or {@code null}. Loaded chunks only. */
+    public static BlockPos scanForHeart(Level level, BlockPos centre, int radius) {
+        BlockPos min = centre.offset(-radius, -radius, -radius);
+        BlockPos max = centre.offset(radius, radius, radius);
+        BlockPos[] best = {null};
+        double[] bestDist = {Double.MAX_VALUE};
+        forLoaded(level, min, max, (p, state) -> {
+            if (isHeart(state)) {
+                double d = p.distSqr(centre);
+                if (d < bestDist[0]) {
+                    bestDist[0] = d;
+                    best[0] = p.immutable();
+                }
+            }
+        });
+        return best[0];
     }
 
     /**
      * The first solid block on the sight line from {@code eye} to the centre of {@code cell}, or
-     * {@code null} if nothing is in the way (the cell itself doesn't count as in the way).
+     * {@code null} if nothing is in the way (the cell itself doesn't count as in the way). A line through
+     * an unloaded chunk is never traced: it answers {@code cell}, i.e. not in sight.
      */
     public static BlockPos firstBlocker(Level level, Entity viewer, Vec3 eye, BlockPos cell) {
+        BlockPos from = BlockPos.containing(eye);
+        BlockPos lo = new BlockPos(Math.min(from.getX(), cell.getX()), 0, Math.min(from.getZ(), cell.getZ()));
+        BlockPos hi = new BlockPos(Math.max(from.getX(), cell.getX()), 0, Math.max(from.getZ(), cell.getZ()));
+        if (!areaLoaded(level, lo, hi)) return cell;   // can't trace it without loading a chunk: not in sight
         BlockHitResult hit = level.clip(new ClipContext(eye, Vec3.atCenterOf(cell),
             ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, viewer));
         if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(cell)) return null;
