@@ -1547,7 +1547,7 @@
     },
     {
       "id": "dig-drops-follow-tool",
-      "version": "0.136.0",
+      "version": "0.137.0",
       "type": "fix",
       "title": "Digging player mobs drop what their tools would",
       "summary": "Player mobs clearing snow and other blocks on the train no longer get drops their bare hands couldn't harvest. With the right tool they get the block, and Silk Touch and Fortune now count.",
