@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -58,5 +59,16 @@ class MiningMathTest {
         int withPick = MiningMath.breakTicks(stone, EmptyBlockGetter.INSTANCE, BlockPos.ZERO,
             new ItemStack(Items.DIAMOND_PICKAXE));
         assertTrue(withPick <= byHand, "a pickaxe never breaks stone slower than a fist");
+    }
+
+    @Test
+    void bareHandsHarvestOnlyBlocksThatNeedNoTool() {
+        // Snow needs a shovel and stone a pickaxe: a bare hand gets nothing, as for a player.
+        assertFalse(MiningMath.canHarvest(Blocks.SNOW.defaultBlockState(), ItemStack.EMPTY), "snow layer by hand");
+        assertFalse(MiningMath.canHarvest(Blocks.SNOW_BLOCK.defaultBlockState(), ItemStack.EMPTY), "snow block by hand");
+        assertFalse(MiningMath.canHarvest(Blocks.STONE.defaultBlockState(), ItemStack.EMPTY), "stone by hand");
+        // Dirt, ice and logs need no tool, so a bare hand still gets their drops.
+        assertTrue(MiningMath.canHarvest(Blocks.DIRT.defaultBlockState(), ItemStack.EMPTY), "dirt by hand");
+        assertTrue(MiningMath.canHarvest(Blocks.OAK_LOG.defaultBlockState(), ItemStack.EMPTY), "log by hand");
     }
 }

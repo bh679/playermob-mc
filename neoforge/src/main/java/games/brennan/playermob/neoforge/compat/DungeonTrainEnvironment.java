@@ -896,7 +896,7 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
                     mob.getId(), state.getBlock().getDescriptionId(), targetSub.toShortString(), atBoundary,
                     underfoot ? "SNOW_UNDERFOOT" : st.rung == null ? "TUNNEL" : st.rung, st.firings, roomOffset(c, targetSub));
             }
-            level.destroyBlock(targetSub, /* dropBlock */ true, mob);   // vanilla break: drops on the floor
+            MiningMath.breakLikePlayer(level, targetSub, mob);   // drops on the floor, as its tool would get them
             clearCrack(level, mob, targetSub);
             st.target = null;
             st.breakTicks = 0;
