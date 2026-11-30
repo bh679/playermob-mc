@@ -56,7 +56,7 @@ public final class CreakingHuntPolicy {
     /** Lowest Building reaction speed that will tower or dig its way over a carriage. */
     static final int OVER_TOP_FROM = 4;
     /** How far (blocks) an avoiding mob wants the Creaking from its line through the room. */
-    public static final double CLEARANCE = 3.0;
+    public static final double CLEARANCE = 2.5;
     /** Farthest a roof is looked for above a mob's head. */
     public static final int ROOF_SCAN = 8;
 

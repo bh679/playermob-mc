@@ -73,8 +73,8 @@ class CreakingHuntPolicyTest {
     void routeIsClearOnlyWithRoomToSpare() {
         // Running x 0 -> 9 along z 2.
         assertFalse(CreakingHuntPolicy.routeClear(0, 9, 2, 4.5, 2.5));   // standing in the way
-        assertFalse(CreakingHuntPolicy.routeClear(0, 9, 2, 4.5, 4.5));   // 2.5 off the line
-        assertTrue(CreakingHuntPolicy.routeClear(0, 9, 2, 4.5, 5.5));    // 3.5 off the line
+        assertFalse(CreakingHuntPolicy.routeClear(0, 9, 2, 4.5, 4.0));   // 2 off the line
+        assertTrue(CreakingHuntPolicy.routeClear(0, 9, 2, 4.5, 4.6));    // 2.6 off the line
         assertTrue(CreakingHuntPolicy.routeClear(0, 9, 2, 14.0, 2.0));   // well beyond the far end
         assertFalse(CreakingHuntPolicy.routeClear(9, 0, 2, -1.0, 2.0));  // just past the far end
     }
