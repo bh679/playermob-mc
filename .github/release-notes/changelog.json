@@ -1557,6 +1557,21 @@
       "released": true,
       "released_in": "v0.137.0",
       "released_at": "2026-11-30T06:49:46Z"
+    },
+    {
+      "id": "echo-quickswap-signal",
+      "version": "0.138.0",
+      "type": "feat",
+      "title": "Echoes copy how quickly you swap items and loot chests",
+      "summary": "An echo's Quickswap skill now comes from how you actually handled items in that life: how fast you used an item after switching to it, and how quickly you clicked through chests. Before, it simply copied the echo's overall reaction speed.",
+      "highlights": [
+        "Fast swappers leave echoes that reach for buckets, flint and tools quickly; slow ones leave fumbling echoes",
+        "Quick looters leave echoes that empty chests and armour stands faster"
+      ],
+      "date": "2026-11-30",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
