@@ -337,8 +337,9 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
         if (dropColumn == null || dropColumn.getX() != feet.getX() || dropColumn.getZ() != feet.getZ()) {
             dropColumn = interiorBelow(level, feet) ? feet : null;
             if (dropColumn == null) {
-                // Nothing to drop into here (a gap or an open deck): edge one block further on.
-                countStuck(driver.step(level, new Vec3(me.x + dir * 1.5, me.y, me.z)));
+                // Nothing to drop into here (a gap, an open deck): carry on along the roof until there is.
+                if (stalled(me.x * dir)) return;
+                countStuck(driver.step(level, new Vec3(me.x + dir * 4.0, me.y, me.z)));
                 return;
             }
         }
