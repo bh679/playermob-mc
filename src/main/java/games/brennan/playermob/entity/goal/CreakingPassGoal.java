@@ -291,6 +291,10 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
             int have = BlockSourcePolicy.bridgeBlockCount(mob.getInventory());
             if (roofY == null) {
                 trace("no roof to climb onto here");
+            } else if (TrainConfinement.nextCarriageTarget(creaking, dir) == null) {
+                // Its room is the last in this carriage group: there is no roof past it to drop through
+                // without leaping the gap up there. Stay hidden.
+                trace("no room past the Creaking in this group: staying hidden");
             } else if (have < needed) {
                 // Towering takes a block per step up; without them it stays hidden.
                 trace("not enough blocks to tower onto the roof: have {} need {}", have, needed);
