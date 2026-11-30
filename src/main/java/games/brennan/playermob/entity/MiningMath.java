@@ -1,9 +1,13 @@
 package games.brennan.playermob.entity;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -38,5 +42,30 @@ public final class MiningMath {
         float toolSpeed = Math.max(1.0f, tool.getDestroySpeed(state));
         int ticks = Math.round(hardness * 30.0f / toolSpeed);
         return Mth.clamp(ticks, MIN_BREAK_TICKS, MAX_BREAK_TICKS);
+    }
+
+    /**
+     * Whether a player holding {@code tool} would get {@code state}'s drops: always for a block
+     * that needs no tool, otherwise only with the right one (stone needs a pickaxe, snow a shovel).
+     */
+    public static boolean canHarvest(BlockState state, ItemStack tool) {
+        return !state.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(state);
+    }
+
+    /**
+     * Break the block at {@code pos} as {@code mob}, dropping what a player with the mob's main-hand
+     * tool would get: nothing when that tool can't harvest it, and loot rolled with the tool (Silk
+     * Touch, Fortune) when it can. {@code destroyBlock}'s own drops ignore the tool entirely.
+     * Returns whether a block was broken.
+     */
+    public static boolean breakLikePlayer(ServerLevel level, BlockPos pos, Mob mob) {
+        BlockState state = level.getBlockState(pos);
+        BlockEntity blockEntity = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
+        ItemStack tool = mob.getMainHandItem();
+        if (!level.destroyBlock(pos, false, mob)) return false;
+        if (canHarvest(state, tool)) {
+            Block.dropResources(state, level, pos, blockEntity, mob, tool);
+        }
+        return true;
     }
 }

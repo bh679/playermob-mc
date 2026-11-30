@@ -1997,7 +1997,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             if (s == null || s.isAir() || BlockSourcePolicy.isProtectedTrackBlock(s)) continue;
             if (box.intersects(new AABB(p))) continue;                  // never the carriage itself
             if (!BlockSourcePolicy.isClearableObstruction(s)) continue;
-            level.destroyBlock(p, /* dropBlock */ true, mob);           // clear the path (drops + FX)
+            MiningMath.breakLikePlayer(level, p, mob);                  // clear the path (drops as its tool would + FX)
             return true;
         }
         return false;
