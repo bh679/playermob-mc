@@ -25,8 +25,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * What a PlayerMob can sense about a Creaking and its heart, with no compile dependency on the mod
  * that adds them (VanillaBackport on 1.21.1, vanilla from 1.21.4 — both use the {@code minecraft}
- * namespace): the Creaking by entity id, the heart by block id, the logs by the heart's own
- * {@code #minecraft:creaking_heart_holders} tag.
+ * namespace): the Creaking by entity id, the heart by block id, the logs by
+ * {@code #minecraft:pale_oak_logs} (vanilla's tag from 1.21.4; VanillaBackport ships the same one).
  *
  * <p>All positions here are in the caller's <b>block frame</b> (see
  * {@link games.brennan.playermob.compat.TrainConfinement#toBlockFrame}): on a Dungeon-Train carriage the
@@ -41,7 +41,7 @@ public final class CreakingSense {
     private static final String HEART = "minecraft:creaking_heart";
     private static final String PALE_LEAVES = "minecraft:pale_oak_leaves";
     private static final TagKey<Block> HEART_HOLDERS =
-        TagKey.create(Registries.BLOCK, RegistryCompat.id("minecraft", "creaking_heart_holders"));
+        TagKey.create(Registries.BLOCK, RegistryCompat.id("minecraft", "pale_oak_logs"));
 
     /** Per Creaking class, its public {@code getHomePos()} — empty if it has none. */
     private static final Map<Class<?>, Optional<Method>> HOME_POS = new ConcurrentHashMap<>();

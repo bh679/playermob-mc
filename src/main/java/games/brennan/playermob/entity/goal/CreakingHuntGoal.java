@@ -60,6 +60,8 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
     private static final int HEART_SCAN_RADIUS = 12;
     /** Most visible-log sight lines traced per re-plan. */
     private static final int MAX_SIGHT_CHECKS = 16;
+    /** Farthest (blocks, in the mob's frame) a heart can be and still be hunted. */
+    private static final double MAX_HEART_DIST = 40.0;
     /** After a hunt ends without a kill, leave the Creaking to fight-or-flight for this long (10 s). */
     private static final int GIVE_UP_COOLDOWN = 200;
 
@@ -113,8 +115,13 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
      * aside for the hunt.
      */
     public static boolean wouldHunt(PlayerMobEntity mob, Entity threat) {
-        return CreakingSense.isCreaking(threat)
-            && PlayerMobConfig.creakingHunt()
+        return CreakingSense.isCreaking(threat) && mayHunt(mob)
+            && TrainConfinement.sharesBlockFrame(mob, threat);
+    }
+
+    /** The mob-only half of {@link #wouldHunt}: feature on, quick enough, not paused. Cheap. */
+    private static boolean mayHunt(PlayerMobEntity mob) {
+        return PlayerMobConfig.creakingHunt()
             && mob.level() instanceof ServerLevel level && GameRuleCompat.mobGriefing(level)
             && CreakingHuntPolicy.tierFor(mob.reactionSpeed()) != Tier.FIGHT_OR_FLEE
             && level.getGameTime() >= PAUSED_UNTIL.getOrDefault(mob, 0L);
@@ -124,10 +131,11 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
     public boolean canUse() {
         if (--scanCountdown > 0 || mob.isRecovering()) return false;
         scanCountdown = SCAN_INTERVAL;
+        if (!mayHunt(mob)) return false;   // before any entity query: slow mobs pay nothing
         LivingEntity target = mob.getTarget();
         if (target != null && !CreakingSense.isCreaking(target)) return false;   // busy with a real fight
         Entity found = CreakingSense.isCreaking(target) ? target : threateningCreaking();
-        if (found == null || !wouldHunt(mob, found)) return false;
+        if (found == null) return false;
         if (!TrainConfinement.sharesBlockFrame(mob, found)) {
             trace("skip: Creaking not in this mob's block frame");
             return false;
@@ -221,6 +229,12 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
             visibleHeart = nearby.heart();
             log = visibleHeart == null ? nearby.log() : null;
         }
+        // Keep chipping at the block already started on while it's still there and in sight; switching
+        // to a slightly nearer one every re-plan throws the half-done break away.
+        if (visibleHeart == null && action == Action.MINE_LOG && goal != null && log != null && !log.equals(goal)
+                && !writtenOff.contains(goal) && stillWood(level, goal) && CreakingSense.canSee(level, mob, eye, goal)) {
+            log = goal;
+        }
         Action next = CreakingHuntPolicy.choose(tier, heart != null, visibleHeart != null, log != null);
         BlockPos nextGoal = switch (next) {
             case MINE_HEART -> visibleHeart;
@@ -247,7 +261,10 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
         if (home == null || !isLoadedHeart(level, home)) {
             home = CreakingSense.scanForHeart(level, BlockPos.containing(frame(creaking.position())), HEART_SCAN_RADIUS);
         }
-        if (home != null && isLoadedHeart(level, home)) {
+        // A heart from another frame (a Creaking that fell off its carriage still points into the
+        // carriage's plot) is somewhere else entirely: only a heart near the mob, in its frame, counts.
+        if (home != null && isLoadedHeart(level, home)
+                && Vec3.atCenterOf(home).distanceToSqr(frame(mob.position())) <= MAX_HEART_DIST * MAX_HEART_DIST) {
             heart = home;
         }
     }
@@ -324,6 +341,7 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
     private void tickMineVisible(ServerLevel level) {
         if (inMineReach(goal)) {
             if (driver.mine(level, goal)) {
+                trace("broke {} at {}", action == Action.MINE_HEART ? "heart" : "wood", goal);
                 goal = null;   // broken: re-plan next tick
             }
             return;
@@ -371,6 +389,11 @@ public final class CreakingHuntGoal extends Goal implements DescribableGoal {
     }
 
     // ---- Helpers ----------------------------------------------------------
+
+    private boolean stillWood(ServerLevel level, BlockPos pos) {
+        var state = level.getBlockState(pos);
+        return CreakingSense.isHeartHolder(state) || CreakingSense.isPaleLeaves(state);
+    }
 
     private static boolean isLoadedHeart(ServerLevel level, BlockPos pos) {
         return CreakingSense.areaLoaded(level, pos, pos) && CreakingSense.isHeart(level.getBlockState(pos));
