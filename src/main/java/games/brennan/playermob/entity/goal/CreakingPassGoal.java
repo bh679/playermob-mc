@@ -151,7 +151,21 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
             && CreakingHuntPolicy.stanceFor(mob.fightFlight()) != Stance.ENGAGE
             && TrainConfinement.isConfined(mob)
             && mob.effectiveTrainMarchDir() != 0
-            && mob.level().getGameTime() >= PAUSED_UNTIL.getOrDefault(mob, 0L);
+            && mob.level().getGameTime() >= PAUSED_UNTIL.getOrDefault(mob, 0L)
+            && aboard(mob);
+    }
+
+    /**
+     * Whether the mob is really in the carriage: in the air, or standing on one of its blocks. A mob that
+     * slipped out beside the train still counts as riding it, but stands on the world, with nothing of the
+     * carriage under or over it; hiding there does nothing, and getting back aboard is the recovery goal's job.
+     */
+    private static boolean aboard(PlayerMobEntity mob) {
+        if (!mob.onGround()) return true;
+        Vec3 me = TrainConfinement.toBlockFrame(mob, mob.position());
+        BlockPos under = BlockPos.containing(me.x, me.y - 0.2, me.z);
+        if (!CreakingSense.areaLoaded(mob.level(), under, under)) return false;
+        return !mob.level().getBlockState(under).getCollisionShape(mob.level(), under).isEmpty();
     }
 
     /** In the mob's frame, in its own room or a room ahead along its march, and near enough to matter. */
@@ -183,6 +197,7 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
     public boolean canContinueToUse() {
         if (passed || creaking == null || !creaking.isAlive() || creaking.isRemoved()) return false;
         if (!PlayerMobConfig.creakingHunt() || !TrainConfinement.isConfined(mob)) return false;
+        if (phase == Phase.HIDE && !aboard(mob)) return false;   // slipped out of the carriage
         if (!TrainConfinement.sharesBlockFrame(mob, creaking)) return false;
         return switch (phase) {
             case RUN -> phaseTicks < RUN_TICKS;
@@ -561,7 +576,9 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
                 bestDist = d;
             }
         }
-        if (best == null) trace("no roof to climb onto near {}", feet);
+        if (best == null) {
+            trace("no roof to climb onto near {}", feet);
+        }
         return best;
     }
 

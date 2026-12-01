@@ -154,6 +154,13 @@ final class ReachDriver {
         return step;
     }
 
+    /** Entities a block can't be put on top of; dropped items and XP orbs just get pushed out, as for a player. */
+    private static boolean blocksPlacing(net.minecraft.world.entity.Entity e) {
+        return !(e instanceof net.minecraft.world.entity.item.ItemEntity)
+            && !(e instanceof net.minecraft.world.entity.ExperienceOrb)
+            && !e.isSpectator();
+    }
+
     /** A block with collision no taller than a quarter block (carpets, snow layers, pressure plates). */
     private static boolean isThinFloor(ServerLevel level, BlockPos pos) {
         var shape = level.getBlockState(pos).getCollisionShape(level, pos);
@@ -179,7 +186,8 @@ final class ReachDriver {
                 debug("pillar place refused col={} state={} entities={}", pillarColumn,
                     level.getBlockState(pillarColumn).getBlock(),
                     level.getEntities(mob, new AABB(TrainConfinement.fromBlockFrame(mob, Vec3.atLowerCornerOf(pillarColumn)),
-                        TrainConfinement.fromBlockFrame(mob, Vec3.atLowerCornerOf(pillarColumn)).add(1, 1, 1))).size());
+                        TrainConfinement.fromBlockFrame(mob, Vec3.atLowerCornerOf(pillarColumn)).add(1, 1, 1)),
+                        ReachDriver::blocksPlacing).stream().map(e -> e.getType().toString()).toList());
             }
             pillarColumn = null;                   // placed or not, the next tick re-plans
         }
@@ -235,7 +243,7 @@ final class ReachDriver {
         BlockState existing = level.getBlockState(pos);
         if (!existing.canBeReplaced() || BlockSourcePolicy.isProtectedTrackBlock(existing)) return false;
         Vec3 lo = TrainConfinement.fromBlockFrame(mob, Vec3.atLowerCornerOf(pos));
-        if (!level.getEntities(mob, new AABB(lo, lo.add(1.0, 1.0, 1.0))).isEmpty()) return false;
+        if (!level.getEntities(mob, new AABB(lo, lo.add(1.0, 1.0, 1.0)), ReachDriver::blocksPlacing).isEmpty()) return false;
 
         ItemStack stack = mob.getInventory().getItem(slot);
         BlockState state = ((BlockItem) stack.getItem()).getBlock().defaultBlockState();
