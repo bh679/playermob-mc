@@ -106,6 +106,13 @@ final class ReachDriver {
         BlockPos underfoot = BlockPos.containing(me.x, me.y, me.z);
         boolean clearThinFloor = step.kind() == ReachPolicy.Kind.PILLAR
             && isThinFloor(level, underfoot) && cells(level).mineable(underfoot);
+        // A pressure plate, torch or button in the leg cell has no collision but can't be built over:
+        // every pillar block would be refused. Break it first.
+        if (step.kind() == ReachPolicy.Kind.PILLAR && !clearThinFloor
+                && !level.getBlockState(feet).canBeReplaced() && cells(level).mineable(feet)) {
+            underfoot = feet;
+            clearThinFloor = true;
+        }
         if (step.kind() != ReachPolicy.Kind.MINE && !clearThinFloor) {
             clearBreak();
         }

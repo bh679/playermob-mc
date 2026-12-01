@@ -71,6 +71,10 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
     private static final double DROP_INSET = 3.0;
     /** How far down from the roof a drop-in looks for the room's floor. */
     private static final int DROP_SCAN = 6;
+    /** How far (blocks) around its hiding spot it looks for a column with a roof to climb onto. */
+    private static final int CLIMB_SEARCH = 3;
+    /** Roof walk aims this far above its feet, so a one-block rise reads as a step up. */
+    private static final double ROOF_STEP_AIM = 1.2;
     /** How long the goal stands aside at a group boundary so the gap goal can leap it. */
     private static final int BOUNDARY_PAUSE = 100;
     /** Ticks without getting higher (climbing) or further along (on the roof) before giving up. */
@@ -99,6 +103,9 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
     private Integer roofY;
     private BlockPos dropColumn;
     private Double pastWallX;
+    private BlockPos climbColumn;
+    private BlockPos climbTarget;
+    private double climbFloorY;
     private ReachPolicy.Kind lastStep;
     private BlockPos lastCell;
 
@@ -189,6 +196,7 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
         passed = false;
         roofTried = false;
         roofY = null;
+        climbTarget = null;
         dropColumn = null;
         pastWallX = null;
         stuckTicks = 0;
@@ -203,7 +211,8 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
 
     @Override
     public void stop() {
-        trace("stop passed={} phase={} ticks={}", passed, phase, phaseTicks);
+        trace("stop passed={} phase={} ticks={} myRoom={} creakingRoom={}", passed, phase, phaseTicks,
+            TrainConfinement.carriageIndex(mob), creaking == null ? null : TrainConfinement.carriageIndex(creaking));
         if (!passed && creaking != null && creaking.isAlive()) {
             PAUSED_UNTIL.put(mob, mob.level().getGameTime() + GIVE_UP_COOLDOWN);
         }
@@ -286,11 +295,12 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
                 && CreakingHuntPolicy.mayGoOverTop(mob.reactionSpeed(ReactionChannel.BUILDING))
                 && GameRuleCompat.mobGriefing(level)) {
             roofTried = true;
-            roofY = roofAbove(level);
+            climbTarget = climbableColumnNear(level);
+            roofY = climbTarget == null ? null : roofAbove(level, climbTarget.above());
             int needed = roofY == null ? 0 : roofY - driver.feet(level).getY();
             int have = BlockSourcePolicy.bridgeBlockCount(mob.getInventory());
             if (roofY == null) {
-                trace("no roof to climb onto here");
+                // climbableColumnNear has said why
             } else if (TrainConfinement.nextCarriageTarget(creaking, dir) == null) {
                 // Its room is the last in this carriage group: there is no roof past it to drop through
                 // without leaping the gap up there. Stay hidden.
@@ -300,6 +310,9 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
                 trace("not enough blocks to tower onto the roof: have {} need {}", have, needed);
             } else {
                 mob.setCrouching(false);
+                climbColumn = null;
+                if (!climbTarget.equals(driver.feet(level))) trace("climbing from {} instead", climbTarget);
+                climbFloorY = frame(mob.position()).y;
                 enter(Phase.CLIMB);
             }
         }
@@ -312,12 +325,71 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
             enter(Phase.ROOF);
             return;
         }
+        if (climbTarget != null) {
+            // Walk to the column chosen to climb from (the spot it hid on may have no roof over it).
+            BlockPos here = BlockPos.containing(me.x, me.y + 0.2, me.z);
+            if (here.getX() != climbTarget.getX() || here.getZ() != climbTarget.getZ()) {
+                if (phaseTicks > NO_PROGRESS_TICKS) {
+                    trace("couldn't reach {} to climb from: giving up the roof route", climbTarget);
+                    stuckTicks = STUCK_GIVE_UP;
+                } else {
+                    driver.moveToward(climbTarget);
+                }
+                return;
+            }
+            climbTarget = null;
+            climbFloorY = me.y;
+        }
         if (stalled(me.y)) return;
+        if (mob.onGround() && !clearFloorToPillarFrom(level, me)) return;
         BlockPos feet = driver.feet(level);
         driver.allowShellAbove(feet.getY() + 1);   // the ceiling and roof over its head, nothing lower
         // Aim a block above the roof: the planner calls anything within 1.5 blocks "in reach" and would
         // stop in the hole it dug through the roof instead of stepping up onto it.
         countStuck(driver.step(level, new Vec3(feet.getX() + 0.5, roofY + 1, feet.getZ() + 0.5)));
+    }
+
+    /**
+     * A pillar jump can't clear a partial floor (a carpet, a slab): standing in one, the leg cell reads a
+     * block higher than the jump reaches, and the planner tries a stair instead. Clear the partial block
+     * if it may, else step to a neighbouring cell with a full floor. Returns true when the mob stands on a
+     * full floor and can pillar from here.
+     */
+    private boolean clearFloorToPillarFrom(ServerLevel level, Vec3 me) {
+        var cells = driver.cells(level);
+        BlockPos body = BlockPos.containing(me.x, me.y + 0.2, me.z);
+        if (!cells.solid(body)) {
+            if (!body.equals(climbColumn)) {
+                climbColumn = body;
+                if (me.y < climbFloorY + 0.5) {
+                    // A new column at floor level: its roof may sit at another height.
+                    Integer roof = roofAbove(level, BlockPos.containing(frame(mob.getEyePosition())));
+                    if (roof == null) {
+                        traceOnce("no roof over " + body + ": giving up the roof route");
+                        stuckTicks = STUCK_GIVE_UP;
+                        return false;
+                    }
+                    roofY = roof;
+                }
+            }
+            return true;
+        }
+        if (cells.mineable(body)) {
+            traceOnce("clearing the partial floor at " + body + " (" + level.getBlockState(body).getBlock() + ")");
+            driver.mine(level, body);
+            return false;
+        }
+        for (BlockPos side : new BlockPos[] {body.relative(net.minecraft.core.Direction.EAST), body.relative(net.minecraft.core.Direction.WEST),
+                body.relative(net.minecraft.core.Direction.SOUTH), body.relative(net.minecraft.core.Direction.NORTH)}) {
+            if (!cells.solid(side) && !cells.solid(side.above()) && cells.solid(side.below())) {
+                traceOnce("partial floor at " + body + " (" + level.getBlockState(body).getBlock() + "): moving to " + side);
+                driver.moveToward(side);
+                return false;
+            }
+        }
+        traceOnce("nowhere to pillar from at " + body + ": giving up the roof route");
+        stuckTicks = STUCK_GIVE_UP;
+        return false;
     }
 
     /**
@@ -330,12 +402,23 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
             if (pastWallX == null) pastWallX = me.x;
             if ((me.x - pastWallX) * dir >= DROP_INSET) {
                 dropColumn = null;
+                roofY = driver.feet(level).getY();   // the roof here, not over the hiding place
                 enter(Phase.DROP);
                 return;
             }
         }
         if (stalled(me.x * dir)) return;
-        countStuck(driver.step(level, new Vec3(me.x + dir * 4.0, me.y, me.z)));
+        walkRoof(level, me);
+    }
+
+    /**
+     * One step along the roof. Aimed a little above its feet so a one-block rise is a step up rather than
+     * something to dig through; anything taller may be mined at head height, never at or below its feet
+     * (that would tunnel back down into the Creaking's room).
+     */
+    private void walkRoof(ServerLevel level, Vec3 me) {
+        driver.allowShellAbove(driver.feet(level).getY());
+        countStuck(driver.step(level, new Vec3(me.x + dir * 4.0, me.y + ROOF_STEP_AIM, me.z)));
     }
 
     /** Break down through the roof into the room below, then carry on from there. */
@@ -353,7 +436,7 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
             if (dropColumn == null) {
                 // Nothing to drop into here (a gap, an open deck): carry on along the roof until there is.
                 traceOnce("no room below " + feet + ": walking on");
-                countStuck(driver.step(level, new Vec3(me.x + dir * 4.0, me.y, me.z)));
+                walkRoof(level, me);
                 return;
             }
         }
@@ -421,8 +504,11 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
         if (step == null) return;
         stuckTicks = step.kind() == ReachPolicy.Kind.STUCK ? stuckTicks + 1 : 0;
         if (step.kind() != lastStep || (step.cell() != null && !step.cell().equals(lastCell))) {
-            trace("{} step {} cell={} me={} roofY={}", phase, step.kind(), step.cell(),
-                BlockPos.containing(frame(mob.position())), roofY);
+            Vec3 me = frame(mob.position());
+            BlockPos under = BlockPos.containing(me.x, me.y - 0.01, me.z);
+            trace("{} step {} cell={} y={} legs={} under={} roofY={}", phase, step.kind(), step.cell(),
+                String.format("%.3f", me.y), driver.feet((ServerLevel) mob.level()),
+                mob.level().getBlockState(under).getBlock(), roofY);
             lastStep = step.kind();
             lastCell = step.cell();
         }
@@ -452,9 +538,35 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
         return best;
     }
 
-    /** The roof's standing height above the mob's head, in the block frame, or null. */
-    private Integer roofAbove(ServerLevel level) {
-        BlockPos head = BlockPos.containing(frame(mob.getEyePosition()));
+    /**
+     * A floor cell near the mob (its own first, then out to {@link #CLIMB_SEARCH} blocks) with room to
+     * stand and a roof over it to climb onto, in the block frame, or null. Where it hid may be a doorway
+     * or a gap with open sky above.
+     */
+    private BlockPos climbableColumnNear(ServerLevel level) {
+        var cells = driver.cells(level);
+        BlockPos feet = driver.feet(level);
+        BlockPos best = null;
+        int bestDist = Integer.MAX_VALUE;
+        for (int dx = -CLIMB_SEARCH; dx <= CLIMB_SEARCH; dx++) {
+            for (int dz = -CLIMB_SEARCH; dz <= CLIMB_SEARCH; dz++) {
+                int d = dx * dx + dz * dz;
+                if (d >= bestDist) continue;
+                BlockPos c = feet.offset(dx, 0, dz);
+                if (!CreakingSense.areaLoaded(level, c, c)) continue;
+                boolean partial = cells.solid(c) && cells.mineable(c);   // a carpet it can clear
+                if ((cells.solid(c) && !partial) || cells.solid(c.above()) || !cells.solid(c.below())) continue;
+                if (roofAbove(level, c.above()) == null) continue;
+                best = c;
+                bestDist = d;
+            }
+        }
+        if (best == null) trace("no roof to climb onto near {}", feet);
+        return best;
+    }
+
+    /** The roof's standing height above {@code head} (a block-frame cell), or null. */
+    private Integer roofAbove(ServerLevel level, BlockPos head) {
         if (!CreakingSense.areaLoaded(level, head, head)) return null;
         return CreakingHuntPolicy.roofStandY(head.getY(), y -> {
             BlockPos p = new BlockPos(head.getX(), y, head.getZ());
