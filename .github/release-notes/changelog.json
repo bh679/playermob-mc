@@ -1588,9 +1588,9 @@
       ],
       "pr": 285,
       "date": "2026-12-01",
-      "released": false,
-      "released_in": null,
-      "released_at": null
+      "released": true,
+      "released_in": "v0.139.0",
+      "released_at": "2026-12-01T04:16:37Z"
     }
   ]
 }
