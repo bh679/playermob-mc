@@ -26,8 +26,12 @@ import java.util.Map;
  * <p><b>No score means 0.</b> Every average starts from a prior of {@link #PRIOR_WEIGHT} /
  * {@link #CHANNEL_PRIOR_WEIGHT} points at <em>0</em>: a skill the player never showed is 0, and
  * thin evidence leans toward 0 — each sample pulls the score up toward the player's real level,
- * so one lucky shot can't jump a skill to 8. The one exception is {@link ReactionChannel#ITEMS},
- * which has no player signal yet and follows the overall score until it does.</p>
+ * so one lucky shot can't jump a skill to 8.</p>
+ *
+ * <p><b>Items (Quickswap)</b> is scored from how the player handles items: how soon after
+ * switching hotbar slot (or pressing F) they use the new item, and how quickly they click once a
+ * chest or other container is open. Like arrows and block gaps it feeds only its own channel, so
+ * the overall score is unchanged by it.</p>
  */
 public final class ReflexTally {
 
@@ -88,6 +92,22 @@ public final class ReflexTally {
     static final double GAP_WEIGHT_PER_BLOCK = 0.5;
     static final double GAP_MAX_WEIGHT = 10.0;
 
+    /** Ticks from a slot change to using the new item scoring 10, 5 and 0. */
+    static final double SWAP_FAST_TICKS = 3.0;
+    static final double SWAP_NEUTRAL_TICKS = 8.0;
+    static final double SWAP_SLOW_TICKS = 20.0;
+    /** Mean ticks between clicks in an open container scoring 10, 5 and 0. */
+    static final double CONTAINER_GAP_FAST = 3.0;
+    static final double CONTAINER_GAP_NEUTRAL = 7.0;
+    static final double CONTAINER_GAP_SLOW = 15.0;
+    /** Mean ticks from opening a container to the first click scoring 10, 5 and 0. */
+    static final double CONTAINER_OPEN_FAST = 8.0;
+    static final double CONTAINER_OPEN_NEUTRAL = 20.0;
+    static final double CONTAINER_OPEN_SLOW = 40.0;
+    /** Evidence weight per Quickswap sample, and the cap on each of the three item signals. */
+    static final double ITEM_WEIGHT_PER_SAMPLE = 0.5;
+    static final double ITEM_MAX_WEIGHT = 10.0;
+
     /** Bonus per block in a speed-bridge run or a jump-placed pillar, and the shared cap. */
     static final double MOVE_BONUS_PER_BLOCK = 0.1;
     static final double MAX_MOVE_BONUS = 1.5;
@@ -115,7 +135,13 @@ public final class ReflexTally {
         /** The player's own arrows that landed somewhere, and those that hit a living target. */
         ARROW_SHOTS("ArrowShots"), ARROW_HITS("ArrowHits"),
         /** Bow shots (crossbows always crit, so they don't count), and the fully drawn ones. */
-        BOW_SHOTS("BowShots"), CRIT_SHOTS("CritShots");
+        BOW_SHOTS("BowShots"), CRIT_SHOTS("CritShots"),
+        /** Slot changes resolved by a use, and the sum of their 0–10 scores. */
+        SWAP_SAMPLES("SwapSamples"), SWAP_SCORE("SwapScore"),
+        /** Ticks between clicks in an open container, summed, and how many. */
+        CONTAINER_GAP_SUM("ContainerGapSum"), CONTAINER_GAPS("ContainerGaps"),
+        /** Ticks from opening a container to its first click, summed, and how many. */
+        CONTAINER_OPEN_SUM("ContainerOpenSum"), CONTAINER_OPENS("ContainerOpens");
 
         final String key;
 
@@ -170,6 +196,10 @@ public final class ReflexTally {
     public int arrowHits() { return (int) get(Stat.ARROW_HITS); }
     public int bowShots() { return (int) get(Stat.BOW_SHOTS); }
     public int critShots() { return (int) get(Stat.CRIT_SHOTS); }
+    public int swapSamples() { return (int) get(Stat.SWAP_SAMPLES); }
+    public float swapScore() { return get(Stat.SWAP_SCORE); }
+    public int containerGaps() { return (int) get(Stat.CONTAINER_GAPS); }
+    public int containerOpens() { return (int) get(Stat.CONTAINER_OPENS); }
 
     public boolean isEmpty() {
         for (float x : v) {
@@ -251,7 +281,27 @@ public final class ReflexTally {
         return crit == null ? t : t.plus(Stat.BOW_SHOTS, 1, Stat.CRIT_SHOTS, crit ? 1 : 0);
     }
 
+    /** One swap resolved: the new item was used {@code latencyTicks} after the slot change. */
+    public ReflexTally withSwapToUse(int latencyTicks) {
+        return plus(Stat.SWAP_SAMPLES, 1, Stat.SWAP_SCORE, (float) swapToUseScore(latencyTicks));
+    }
+
+    /** One gap of {@code ticks} between two clicks in an open container. */
+    public ReflexTally withContainerGap(int ticks) {
+        return plus(Stat.CONTAINER_GAPS, 1, Stat.CONTAINER_GAP_SUM, ticks);
+    }
+
+    /** A container's first click came {@code ticks} after it opened. */
+    public ReflexTally withContainerOpen(int ticks) {
+        return plus(Stat.CONTAINER_OPENS, 1, Stat.CONTAINER_OPEN_SUM, ticks);
+    }
+
     // ---- Scoring helpers --------------------------------------------------
+
+    /** Score of one swap: 10 at {@value #SWAP_FAST_TICKS} ticks or less, 0 at {@value #SWAP_SLOW_TICKS}. */
+    static double swapToUseScore(int latencyTicks) {
+        return 10.0 - ramp(latencyTicks, SWAP_FAST_TICKS, SWAP_NEUTRAL_TICKS, SWAP_SLOW_TICKS);
+    }
 
     /** Score of one strike back: 10 at {@value #STRIKE_FAST_TICKS} ticks, 0 at {@value #STRIKE_SLOW_TICKS}. */
     static double strikeBackScore(int latencyTicks) {
@@ -304,6 +354,23 @@ public final class ReflexTally {
         if (jumpGaps() == 0) return DispositionTraits.DEFAULT;
         double mean = get(Stat.JUMP_GAP_SUM) / jumpGaps();
         return 10.0 - ramp(mean, JUMP_GAP_FAST, JUMP_GAP_NEUTRAL, JUMP_GAP_SLOW);
+    }
+
+    double swapScoreMean() {
+        if (swapSamples() == 0) return DispositionTraits.DEFAULT;
+        return swapScore() / swapSamples();
+    }
+
+    double containerGapScore() {
+        if (containerGaps() == 0) return DispositionTraits.DEFAULT;
+        double mean = get(Stat.CONTAINER_GAP_SUM) / containerGaps();
+        return 10.0 - ramp(mean, CONTAINER_GAP_FAST, CONTAINER_GAP_NEUTRAL, CONTAINER_GAP_SLOW);
+    }
+
+    double containerOpenScore() {
+        if (containerOpens() == 0) return DispositionTraits.DEFAULT;
+        double mean = get(Stat.CONTAINER_OPEN_SUM) / containerOpens();
+        return 10.0 - ramp(mean, CONTAINER_OPEN_FAST, CONTAINER_OPEN_NEUTRAL, CONTAINER_OPEN_SLOW);
     }
 
     double moveBonus() {
@@ -360,6 +427,12 @@ public final class ReflexTally {
         a.add(Math.min(jumpGaps() * GAP_WEIGHT_PER_BLOCK, GAP_MAX_WEIGHT), jumpGapScore());
     }
 
+    private void addItems(Acc a) {
+        a.add(Math.min(swapSamples() * ITEM_WEIGHT_PER_SAMPLE, ITEM_MAX_WEIGHT), swapScoreMean());
+        a.add(Math.min(containerGaps() * ITEM_WEIGHT_PER_SAMPLE, ITEM_MAX_WEIGHT), containerGapScore());
+        a.add(Math.min(containerOpens() * ITEM_WEIGHT_PER_SAMPLE, ITEM_MAX_WEIGHT), containerOpenScore());
+    }
+
     private void addMovement(Acc a) {
         a.add(Math.min(paceSeconds() / 60.0, PACE_MAX_WEIGHT), paceScore());
     }
@@ -384,13 +457,10 @@ public final class ReflexTally {
         return clampTrait(rawScore());
     }
 
-    /** Unrounded score for one channel; no evidence is 0 (Items follows the overall score for now). */
+    /** Unrounded score for one channel; no evidence is 0. */
     double rawScore(ReactionChannel channel) {
-        int overall = reactionSpeed();
-        if (channel == null || channel == ReactionChannel.OVERALL || channel == ReactionChannel.ITEMS) {
-            // Items has no player signal yet (swap-to-use and chest speed come later): until it
-            // does, it follows the overall score rather than reading every echo as fumbling at 0.
-            return overall;
+        if (channel == null || channel == ReactionChannel.OVERALL) {
+            return reactionSpeed();
         }
         Acc a = new Acc();
         switch (channel) {
@@ -399,6 +469,7 @@ public final class ReflexTally {
             case DEFENCE -> addDefence(a);
             case BUILDING -> addBuilding(a);
             case MOVEMENT -> addMovement(a);
+            case ITEMS -> addItems(a);
             default -> { }
         }
         return a.meanWithPrior(CHANNEL_PRIOR_WEIGHT, PRIOR_VALUE);
@@ -435,7 +506,8 @@ public final class ReflexTally {
             "reaction %d (raw %.2f) |%s | strike %d avg %.1f (melee %d) | first %d clean %d"
                 + " | dodge %d/%d -> %.1f | arrows %d/%d -> %.1f crit %d/%d -> %.1f"
                 + " | actions %d/%.0fs -> %.1f | pace %.0f/%.0fs -> %.1f"
-                + " | bridge %d gaps %d -> %.1f | jump %d gaps %d -> %.1f (+%.1f)",
+                + " | bridge %d gaps %d -> %.1f | jump %d gaps %d -> %.1f (+%.1f)"
+                + " | swaps %d -> %.1f | chest gaps %d -> %.1f opens %d -> %.1f",
             reactionSpeed(), rawScore(), channels,
             strikeSamples(), strikeSamples() == 0 ? 0.0 : strikeScore() / strikeSamples(),
             meleeStrikeSamples(), firstHits(), cleanFirstHits(),
@@ -443,7 +515,8 @@ public final class ReflexTally {
             arrowHits(), arrowShots(), arrowHitScore(), critShots(), bowShots(), critScore(),
             actions(), activeSeconds(), actionScore(), paceCarriages(), paceSeconds(), paceScore(),
             bridgeBlocks(), bridgeGaps(), bridgeGapScore(), jumpBlocks(), jumpGaps(), jumpGapScore(),
-            moveBonus());
+            moveBonus(), swapSamples(), swapScoreMean(), containerGaps(), containerGapScore(),
+            containerOpens(), containerOpenScore());
     }
 
     // ---- NBT --------------------------------------------------------------
