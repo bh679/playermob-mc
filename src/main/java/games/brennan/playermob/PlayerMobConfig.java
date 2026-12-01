@@ -51,6 +51,7 @@ public final class PlayerMobConfig {
     private static final String KEY_END_CRYSTAL_COMBAT = "endCrystalCombat";
     private static final String KEY_FLINT_AND_STEEL_COMBAT = "flintAndSteelCombat";
     private static final String KEY_COMBAT_REACH = "combatReach";
+    private static final String KEY_CREAKING_HUNT = "creakingHunt";
     private static final String KEY_EXTINGUISH_WITH_BUCKET = "extinguishWithBucket";
     private static final String KEY_DOUSE_FIRES = "douseFires";
     private static final String KEY_HUNT_FOR_FOOD = "huntForFood";
@@ -122,6 +123,8 @@ public final class PlayerMobConfig {
     public static final boolean DEFAULT_FLINT_AND_STEEL_COMBAT = true;
     /** A PlayerMob that can't reach what it is fighting mines and builds its way there; on by default (needs mobGriefing). */
     public static final boolean DEFAULT_COMBAT_REACH = true;
+    /** A quick-witted PlayerMob kills a Creaking by breaking its heart; on by default (needs mobGriefing). */
+    public static final boolean DEFAULT_CREAKING_HUNT = true;
     /** A PlayerMob on fire and holding a water bucket douses itself with it; on by default. */
     public static final boolean DEFAULT_EXTINGUISH_WITH_BUCKET = true;
     /** A PlayerMob usually notices a fire in its path and puts it out before walking in; on by default. */
@@ -258,6 +261,7 @@ public final class PlayerMobConfig {
     private static volatile boolean endCrystalCombat = DEFAULT_END_CRYSTAL_COMBAT;
     private static volatile boolean flintAndSteelCombat = DEFAULT_FLINT_AND_STEEL_COMBAT;
     private static volatile boolean combatReach = DEFAULT_COMBAT_REACH;
+    private static volatile boolean creakingHunt = DEFAULT_CREAKING_HUNT;
     private static volatile boolean extinguishWithBucket = DEFAULT_EXTINGUISH_WITH_BUCKET;
     private static volatile boolean douseFires = DEFAULT_DOUSE_FIRES;
     private static volatile boolean huntForFood = DEFAULT_HUNT_FOR_FOOD;
@@ -419,6 +423,16 @@ public final class PlayerMobConfig {
      */
     public static boolean combatReach() {
         return combatReach;
+    }
+
+    /**
+     * When true (default), a PlayerMob deals with a Creaking by its aggression: on a train a timid one
+     * gets past it (hide and slip by, or over the roof) and a middling one sprints past; an aggressive one
+     * goes after its heart, as cleverly as its reaction speed allows. Block breaking also requires the
+     * {@code mobGriefing} gamerule. See {@code CreakingPassGoal}, {@code CreakingHuntGoal}.
+     */
+    public static boolean creakingHunt() {
+        return creakingHunt;
     }
 
     /**
@@ -714,6 +728,14 @@ public final class PlayerMobConfig {
     }
 
     /**
+     * Toggle Creaking-heart hunting at runtime (from {@code /playermob creakinghunt on|off}). A session
+     * override — not written back to the file, which stays the startup default.
+     */
+    public static void setCreakingHunt(boolean enabled) {
+        creakingHunt = enabled;
+    }
+
+    /**
      * Toggle bucket self-extinguishing at runtime (e.g. from {@code /playermob extinguishwithbucket on|off}).
      * A session override — not written back to the file, which stays the startup default.
      */
@@ -875,6 +897,7 @@ public final class PlayerMobConfig {
             endCrystalCombat = v.endCrystalCombat();
             flintAndSteelCombat = v.flintAndSteelCombat();
             combatReach = v.combatReach();
+            creakingHunt = v.creakingHunt();
             extinguishWithBucket = v.extinguishWithBucket();
             douseFires = v.douseFires();
             huntForFood = v.huntForFood();
@@ -931,6 +954,7 @@ public final class PlayerMobConfig {
                   boolean requireArrows, boolean seekArrowsWhenEmpty,
                   float rangedEngageDistance, float meleeEngageDistance, boolean tntCombat,
                   boolean endCrystalCombat, boolean flintAndSteelCombat, boolean combatReach,
+                  boolean creakingHunt,
                   boolean extinguishWithBucket, boolean douseFires, boolean huntForFood,
                   boolean activityAnimations, boolean carriedGear, boolean objectiveLabels,
                   int idleInventorySeconds,
@@ -962,6 +986,7 @@ public final class PlayerMobConfig {
             parseBool(props.getProperty(KEY_END_CRYSTAL_COMBAT), DEFAULT_END_CRYSTAL_COMBAT),
             parseBool(props.getProperty(KEY_FLINT_AND_STEEL_COMBAT), DEFAULT_FLINT_AND_STEEL_COMBAT),
             parseBool(props.getProperty(KEY_COMBAT_REACH), DEFAULT_COMBAT_REACH),
+            parseBool(props.getProperty(KEY_CREAKING_HUNT), DEFAULT_CREAKING_HUNT),
             parseBool(props.getProperty(KEY_EXTINGUISH_WITH_BUCKET), DEFAULT_EXTINGUISH_WITH_BUCKET),
             parseBool(props.getProperty(KEY_DOUSE_FIRES), DEFAULT_DOUSE_FIRES),
             parseBool(props.getProperty(KEY_HUNT_FOR_FOOD), DEFAULT_HUNT_FOR_FOOD),
@@ -1144,6 +1169,13 @@ public final class PlayerMobConfig {
             .append("#   up with blocks from its backpack and tunnels through anything its tools can break (never\n")
             .append("#   train track, a carriage floor, containers, or unbreakable blocks). Also requires the\n")
             .append("#   mobGriefing gamerule. Default true.\n")
+            .append("# creakingHunt: when true, a PlayerMob deals with a Creaking by its aggression (Fight/Flight).\n")
+            .append("#   On a train, timid mobs (0-2) hide and slip past, or go over the carriage roof if they are\n")
+            .append("#   handy builders; middling ones (3-5) sprint past. Aggressive ones (6-10) go after its heart,\n")
+            .append("#   as cleverly as their reaction speed allows: slow (0-3) just fight; middling (4-7) break the\n")
+            .append("#   pale oak wood they can see until they find the heart; quick (8-10) dig straight to it.\n")
+            .append("#   Breaking blocks also requires the mobGriefing gamerule.\n")
+            .append("#   Toggle live with /playermob creakinghunt on|off (session override). Default true.\n")
             .append("# flintAndSteelCombat: when true, a PlayerMob carrying flint and steel uses it like a player\n")
             .append("#   would. Hunting: it lights the block a food animal is standing on just before the killing\n")
             .append("#   blow, so the animal dies burning and the meat drops cooked, then stamps that fire out a\n")
@@ -1254,6 +1286,7 @@ public final class PlayerMobConfig {
             .append(KEY_END_CRYSTAL_COMBAT).append("=").append(DEFAULT_END_CRYSTAL_COMBAT).append("\n")
             .append(KEY_FLINT_AND_STEEL_COMBAT).append("=").append(DEFAULT_FLINT_AND_STEEL_COMBAT).append("\n")
             .append(KEY_COMBAT_REACH).append("=").append(DEFAULT_COMBAT_REACH).append("\n")
+            .append(KEY_CREAKING_HUNT).append("=").append(DEFAULT_CREAKING_HUNT).append("\n")
             .append(KEY_EXTINGUISH_WITH_BUCKET).append("=").append(DEFAULT_EXTINGUISH_WITH_BUCKET).append("\n")
             .append(KEY_DOUSE_FIRES).append("=").append(DEFAULT_DOUSE_FIRES).append("\n")
             .append(KEY_HUNT_FOR_FOOD).append("=").append(DEFAULT_HUNT_FOR_FOOD).append("\n")

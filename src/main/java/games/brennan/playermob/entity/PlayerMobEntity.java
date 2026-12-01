@@ -1023,6 +1023,11 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         // Flee range 10 → detectRange 16 (range + DETECT_RANGE_BONUS) covers the
         // widest fight/flight bubble (fr0 hated ≈ MAX_RANGE); the mob still only
         // flees ~10 blocks before hiding.
+        // A Creaking: aggression decides first (CreakingHuntPolicy#stanceFor). On a train a mob not aggressive
+        // enough to take it on runs past it, hides, or goes over the roof; an aggressive one breaks its heart
+        // (the only way it dies) as cleverly as reaction speed allows. Both ahead of flee.
+        this.goalSelector.addGoal(1, new games.brennan.playermob.entity.goal.CreakingPassGoal(this));
+        this.goalSelector.addGoal(1, new games.brennan.playermob.entity.goal.CreakingHuntGoal(this, /* speed */ 1.0));
         this.goalSelector.addGoal(1, new FleeFromCategoryGoal(this, /* range */ 10.0F, /* walk */ 1.0, /* sprint */ 1.3));
         // Watch scan = MAX_RANGE so fr0's ~15-block skeptical ring is visible.
         this.goalSelector.addGoal(1, new SkepticalWatchGoal(this, /* watchRange */ DispositionResolver.MAX_RANGE, /* closeRange */ 4.0));

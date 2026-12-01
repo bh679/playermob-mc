@@ -1572,6 +1572,25 @@
       "released": true,
       "released_in": "v0.138.0",
       "released_at": "2026-11-30T16:50:08Z"
+    },
+    {
+      "id": "creaking-heart-hunt",
+      "version": "0.139.0",
+      "type": "feat",
+      "title": "PlayerMobs know how to deal with a Creaking",
+      "summary": "A Creaking only dies when its heart is broken, and PlayerMobs now act on that in their own way. Aggressive ones take it on as cleverly as their reaction speed allows: slow ones just fight, quicker ones break the pale oak wood they can see until the heart turns up, and the quickest dig straight to the heart. Less aggressive ones would rather not: some sprint past it into the next carriage, and the most timid hide and wait for a way through. A timid one that builds well may even dig up through the ceiling, cross the carriage roof and drop back in beyond the Creaking.",
+      "highlights": [
+        "Aggression decides whether a PlayerMob hunts a Creaking's heart, runs past it, or hides from it",
+        "Reaction speed decides how cleverly an aggressive one finds the heart",
+        "Timid builders can go over the carriage roof to get past",
+        "Works in pale gardens and on moving Dungeon Train carriages",
+        "Toggle with /playermob creakinghunt on|off (needs mobGriefing)"
+      ],
+      "pr": 285,
+      "date": "2026-12-01",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
