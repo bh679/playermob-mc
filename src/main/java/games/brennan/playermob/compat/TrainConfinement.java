@@ -127,6 +127,15 @@ public final class TrainConfinement {
         return environment.nextGroupTarget(self, dir);
     }
 
+    /**
+     * World-space point just inside the edge of {@code self}'s own carriage group facing the
+     * gap in step direction {@code dir}, or {@code null} if not on a train / unresolvable
+     * (always {@code null} without a train mod). See {@link TrainEnvironment#groupEdgeTarget}.
+     */
+    public static Vec3 groupEdgeTarget(Entity self, int dir) {
+        return environment.groupEdgeTarget(self, dir);
+    }
+
     /** Re-export of {@link TrainEnvironment#UNKNOWN_GAP} for AI-side callers. */
     public static final double UNKNOWN_GAP = TrainEnvironment.UNKNOWN_GAP;
 

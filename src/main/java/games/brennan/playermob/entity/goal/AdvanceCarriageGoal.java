@@ -50,7 +50,7 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
     /** ~2.5 blocks: close enough to the next room's centre to count as "entered". */
     private static final double REACH_DISTANCE_SQR = 6.25;
     private static final int PATH_TIMEOUT_TICKS = 200;   // 10s to reach the next room (moving target + doors)
-    private static final int REPATH_INTERVAL = 10;       // re-issue moveTo every 0.5s to track the moving room
+    private static final int REPATH_INTERVAL = 10;       // re-path every 0.5s to track the moving room (backs off on failure)
     private static final int POST_VISIT_COOLDOWN = 10;   // 0.5s after a hop before rescanning
     private static final int EMPTY_SCAN_COOLDOWN = 20;   // 1s between checks when off-train / not yet latched
     private static final int BOUNDARY_COOLDOWN = 40;     // 2s at a group boundary (CrossGroupGapGoal leaps it)
@@ -58,14 +58,16 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
     private final PlayerMobEntity mob;
     private final double moveSpeed;
 
+    private final CarriageMover mover;
+
     private int scanCooldown = 0;
     private int phaseTicks = 0;
-    private int repathCooldown = 0;
     private Vec3 target;
 
     public AdvanceCarriageGoal(PlayerMobEntity mob, double moveSpeed) {
         this.mob = mob;
         this.moveSpeed = moveSpeed;
+        this.mover = new CarriageMover(mob, "advance", moveSpeed, REPATH_INTERVAL);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -119,9 +121,9 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
     @Override
     public void start() {
         phaseTicks = 0;
-        repathCooldown = 0;
         mob.setMarchingCarriages(true); // the door reflex may assume the train axis while we walk
-        issueMove();
+        mover.beginRun();
+        mover.moveToward(target, true);
     }
 
     @Override
@@ -130,7 +132,6 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
         mob.setMarchingCarriages(false);
         target = null;
         phaseTicks = 0;
-        repathCooldown = 0;
         scanCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, POST_VISIT_COOLDOWN);
     }
 
@@ -161,15 +162,10 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
             stop();
             return;
         }
-        if (--repathCooldown <= 0 || mob.getNavigation().isDone()) {
-            repathCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, REPATH_INTERVAL);
-            issueMove();
-        }
-    }
-
-    private void issueMove() {
-        if (target != null) {
-            mob.getNavigation().moveTo(target.x, target.y, target.z, moveSpeed);
-        }
+        // Re-path on the 0.5 s schedule to track the moving room, or sooner if navigation
+        // finished early. CarriageMover backs off after failed/partial paths (which used to
+        // re-search every tick here, since a failed path leaves navigation "done") and skips
+        // the search while the current path still leads to the same carriage-frame block.
+        mover.moveToward(target, mob.getNavigation().isDone());
     }
 }

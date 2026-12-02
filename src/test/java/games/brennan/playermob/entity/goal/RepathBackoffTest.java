@@ -1,0 +1,109 @@
+package games.brennan.playermob.entity.goal;
+
+import games.brennan.playermob.entity.goal.RepathBackoff.Outcome;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The search schedule the carriage goals use to stay cheap after failed paths. */
+class RepathBackoffTest {
+
+    private static final int BASE = 10;
+    private static final long FAST = 1_000_000L; // 1 ms
+
+    @Test
+    void firstSearchIsDueImmediately() {
+        RepathBackoff b = new RepathBackoff();
+        assertTrue(b.isDue(0));
+        assertTrue(b.maySearch(0, true));
+    }
+
+    @Test
+    void completePathKeepsTheBaseInterval() {
+        RepathBackoff b = new RepathBackoff();
+        b.record(0, Outcome.COMPLETE, FAST, BASE);
+        assertFalse(b.isDue(BASE - 1));
+        assertTrue(b.isDue(BASE));
+        b.record(BASE, Outcome.COMPLETE, FAST, BASE);
+        assertEquals(BASE, b.interval());
+    }
+
+    @Test
+    void failuresDoubleTheIntervalUpToTheCap() {
+        RepathBackoff b = new RepathBackoff();
+        long now = 0;
+        int[] expected = {20, 40, 80, 100, 100};
+        for (int want : expected) {
+            b.record(now, Outcome.PARTIAL, FAST, BASE);
+            assertEquals(want, b.interval());
+            assertFalse(b.isDue(now + want - 1), "no search before the interval");
+            assertTrue(b.isDue(now + want));
+            now += want;
+        }
+    }
+
+    @Test
+    void failedAndSkippedBackOffLikePartial() {
+        RepathBackoff failed = new RepathBackoff();
+        failed.record(0, Outcome.FAILED, FAST, BASE);
+        RepathBackoff skipped = new RepathBackoff();
+        skipped.record(0, Outcome.SKIPPED, 0, BASE);
+        assertEquals(2 * BASE, failed.interval());
+        assertEquals(2 * BASE, skipped.interval());
+    }
+
+    @Test
+    void completeResetsAFailureStreak() {
+        RepathBackoff b = new RepathBackoff();
+        b.record(0, Outcome.FAILED, FAST, BASE);
+        b.record(20, Outcome.FAILED, FAST, BASE);
+        b.record(60, Outcome.COMPLETE, FAST, BASE);
+        assertEquals(BASE, b.interval());
+        b.record(70, Outcome.PARTIAL, FAST, BASE);
+        assertEquals(2 * BASE, b.interval(), "streak restarts from the base");
+    }
+
+    @Test
+    void slowSearchJumpsStraightToTheCapEvenIfComplete() {
+        RepathBackoff b = new RepathBackoff();
+        b.record(0, Outcome.COMPLETE, RepathBackoff.SLOW_SEARCH_NANOS + 1, BASE);
+        assertEquals(RepathBackoff.MAX_INTERVAL_TICKS, b.interval());
+        assertFalse(b.maySearch(1, true), "a slow search allows no early retry");
+        assertFalse(b.maySearch(RepathBackoff.MAX_INTERVAL_TICKS - 1, true));
+        assertTrue(b.maySearch(RepathBackoff.MAX_INTERVAL_TICKS, false));
+    }
+
+    @Test
+    void earlyRetryOnlyAfterAFastCompleteAndNotBackToBack() {
+        RepathBackoff b = new RepathBackoff();
+        b.record(0, Outcome.COMPLETE, FAST, BASE);
+        assertFalse(b.maySearch(1, true), "never twice within the minimum gap");
+        assertTrue(b.maySearch(RepathBackoff.MIN_GAP_TICKS, true));
+        assertFalse(b.maySearch(RepathBackoff.MIN_GAP_TICKS, false), "not due on schedule yet");
+
+        b.record(2, Outcome.PARTIAL, FAST, BASE);
+        assertFalse(b.maySearch(10, true), "no early retry after a partial path");
+        b.record(30, Outcome.SKIPPED, 0, BASE);
+        assertFalse(b.maySearch(40, true), "no early retry after a skipped search");
+    }
+
+    @Test
+    void reuseWaitsTheBaseIntervalAndKeepsTheStreak() {
+        RepathBackoff b = new RepathBackoff();
+        b.record(0, Outcome.PARTIAL, FAST, BASE);
+        b.recordReuse(20, BASE);
+        assertFalse(b.isDue(29));
+        assertTrue(b.isDue(30));
+        b.record(30, Outcome.PARTIAL, FAST, BASE);
+        assertEquals(4 * BASE, b.interval(), "reuse does not reset the failure streak");
+    }
+
+    @Test
+    void capNeverDropsBelowAVeryLongBase() {
+        RepathBackoff b = new RepathBackoff();
+        b.record(0, Outcome.FAILED, FAST, 150);
+        assertEquals(150, b.interval(), "a base above the cap is used as the cap");
+    }
+}
