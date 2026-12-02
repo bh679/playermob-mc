@@ -45,6 +45,7 @@ public final class RepathBackoff {
     private long lastSearchTick = Long.MIN_VALUE / 2;
     private int interval = 0;
     private boolean earlyRetryAllowed = true;
+    private boolean lastSlow = false;
 
     /** True if the regular schedule allows a search at {@code now}. */
     public boolean isDue(long now) {
@@ -62,7 +63,24 @@ public final class RepathBackoff {
 
     /** True if either the schedule or an early retry allows a search at {@code now}. */
     public boolean maySearch(long now, boolean wantsEarly) {
-        return isDue(now) || (wantsEarly && allowsEarlyRetry(now));
+        return maySearch(now, wantsEarly, false);
+    }
+
+    /**
+     * Like {@link #maySearch(long, boolean)}, plus a retry after progress. A mob that walked a
+     * partial path to its end (an iron door, a block in the way) has moved since the last
+     * search, so looking again from the new spot is worth it, as it was before back-off
+     * existed. Allowed after any outcome except a slow search, and never inside
+     * {@link #MIN_GAP_TICKS}. A mob that stands still can't use it, so it can't become a
+     * per-tick loop.
+     *
+     * @param progressed the caller moved meaningfully since the last search
+     */
+    public boolean maySearch(long now, boolean wantsEarly, boolean progressed) {
+        if (isDue(now) || (wantsEarly && allowsEarlyRetry(now))) {
+            return true;
+        }
+        return wantsEarly && progressed && !lastSlow && now - lastSearchTick >= MIN_GAP_TICKS;
     }
 
     /**
@@ -86,6 +104,9 @@ public final class RepathBackoff {
             interval = Math.min(Math.max(base, MAX_INTERVAL_TICKS), interval);
         }
         earlyRetryAllowed = outcome == Outcome.COMPLETE && !slow;
+        if (outcome != Outcome.SKIPPED) {
+            lastSlow = slow;
+        }
         nextDueTick = now + interval;
     }
 

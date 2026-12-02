@@ -566,8 +566,12 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         return new Vec3(targetX, self.getY(), centerZ);
     }
 
-    /** How far inside our group's world box the edge waypoint sits — a block, so it is on the deck. */
-    private static final double EDGE_INSET = 1.0;
+    /**
+     * How far inside our group's world box the edge waypoint sits: the centre of the outermost
+     * block column. The hop is sized from the gap width alone, so the mob should stop as close
+     * to the lip as the old (far-target, partial) path took it.
+     */
+    private static final double EDGE_INSET = 0.5;
 
     @Override
     public Vec3 groupEdgeTarget(Entity self, int dir) {

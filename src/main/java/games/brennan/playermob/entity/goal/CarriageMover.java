@@ -41,7 +41,11 @@ final class CarriageMover {
     private final int baseInterval;
     private final RepathBackoff backoff = new RepathBackoff();
 
+    /** Progress needed before a retry ahead of schedule after a partial path: one block. */
+    private static final double PROGRESS_DIST_SQR = 1.0;
+
     private BlockPos lastFrameBlock;
+    private Vec3 lastSearchFramePos;
     private boolean searchedThisRun;
 
     CarriageMover(PlayerMobEntity mob, String goalName, double speed, int baseInterval) {
@@ -54,6 +58,7 @@ final class CarriageMover {
     /** Call from the goal's {@code start()}: forget the last target, keep the back-off. */
     void beginRun() {
         lastFrameBlock = null;
+        lastSearchFramePos = null;
         searchedThisRun = false;
     }
 
@@ -75,13 +80,24 @@ final class CarriageMover {
         if (target == null) {
             return;
         }
+        if (!canPathNow()) {
+            // Vanilla refuses to path off the ground and clears the current path when asked.
+            // Wait for landing instead, without counting it as a failure.
+            return;
+        }
         long now = mob.tickCount;
-        if (!backoff.maySearch(now, wantsEarly)) {
+        Vec3 framePos = TrainConfinement.toBlockFrame(mob, mob.position());
+        boolean progressed = lastSearchFramePos != null
+            && framePos.distanceToSqr(lastSearchFramePos) >= PROGRESS_DIST_SQR;
+        if (!backoff.maySearch(now, wantsEarly, progressed)) {
             return;
         }
         int base = mob.reactTicks(ReactionChannel.MOVEMENT, baseInterval);
         PathNavigation nav = mob.getNavigation();
-        BlockPos frameBlock = BlockPos.containing(TrainConfinement.toBlockFrame(mob, target));
+        // X/Z only: the targets take the mob's own Y, so a jump or step would otherwise
+        // read as a new target and defeat reuse.
+        Vec3 frameTarget = TrainConfinement.toBlockFrame(mob, target);
+        BlockPos frameBlock = BlockPos.containing(frameTarget.x, 0.0, frameTarget.z);
         if (frameBlock.equals(lastFrameBlock) && nav.getPath() != null && !nav.isDone()) {
             backoff.recordReuse(now, base);
             return;
@@ -98,8 +114,14 @@ final class CarriageMover {
         Outcome outcome = path == null ? Outcome.FAILED : path.canReach() ? Outcome.COMPLETE : Outcome.PARTIAL;
         searchedThisRun = true;
         lastFrameBlock = frameBlock;
+        lastSearchFramePos = framePos;
         backoff.record(now, outcome, elapsed, base);
         log(outcome, elapsed, path, target);
+    }
+
+    /** Mirrors {@code GroundPathNavigation.canUpdatePath}: on the ground, in liquid, or riding. */
+    private boolean canPathNow() {
+        return mob.onGround() || mob.isInWater() || mob.isInLava() || mob.isPassenger();
     }
 
     private void log(Outcome outcome, long elapsedNanos, Path path, Vec3 target) {

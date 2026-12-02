@@ -101,6 +101,26 @@ class RepathBackoffTest {
     }
 
     @Test
+    void progressAllowsARetryAfterAPartialPath() {
+        RepathBackoff b = new RepathBackoff();
+        b.record(0, Outcome.PARTIAL, FAST, BASE);
+        assertFalse(b.maySearch(5, true, false), "standing still: wait for the schedule");
+        assertFalse(b.maySearch(1, true, true), "never inside the minimum gap");
+        assertTrue(b.maySearch(5, true, true), "walked the partial path out: look again");
+        assertFalse(b.maySearch(5, false, true), "only when the caller wants an early look");
+    }
+
+    @Test
+    void noProgressRetryAfterASlowSearch() {
+        RepathBackoff b = new RepathBackoff();
+        b.record(0, Outcome.PARTIAL, RepathBackoff.SLOW_SEARCH_NANOS + 1, BASE);
+        assertFalse(b.maySearch(50, true, true));
+        b.record(RepathBackoff.MAX_INTERVAL_TICKS, Outcome.SKIPPED, 0, BASE);
+        assertFalse(b.maySearch(RepathBackoff.MAX_INTERVAL_TICKS + 5, true, true),
+            "a skipped search does not clear the slow flag");
+    }
+
+    @Test
     void capNeverDropsBelowAVeryLongBase() {
         RepathBackoff b = new RepathBackoff();
         b.record(0, Outcome.FAILED, FAST, 150);
