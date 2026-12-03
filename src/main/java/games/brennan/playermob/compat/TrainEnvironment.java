@@ -128,20 +128,6 @@ public interface TrainEnvironment {
     Vec3 nextGroupTarget(Entity self, int dir);
 
     /**
-     * World-space point just inside the edge of {@code self}'s <em>own</em> carriage group on
-     * the {@code dir} side — the near lip of the gap to the next group — or {@code null} if not
-     * on a train or unresolvable. {@code CrossGroupGapGoal} paths here instead of at
-     * {@link #nextGroupTarget}: a target in another group is unreachable, and Sable maps it into
-     * the mob's own sub-level frame, where it lands in empty plot space and the search exhausts
-     * its whole node budget reading unloaded chunks. The edge stays inside the mob's own loaded
-     * group, so the search stays small. A {@code null} default (off-train environments, and the
-     * 26.x stub) leaves the caller on its old far-group target.
-     *
-     * <p>Valid for the tick it was queried, like {@link #nextGroupTarget}.</p>
-     */
-    default Vec3 groupEdgeTarget(Entity self, int dir) { return null; }
-
-    /**
      * Sentinel returned by {@link #groupGapWidth} when the gap can't be measured —
      * off-train, without a train mod, or when either carriage AABB is unresolvable.
      * Negative so it can never be confused with a real (clamped non-negative) gap;

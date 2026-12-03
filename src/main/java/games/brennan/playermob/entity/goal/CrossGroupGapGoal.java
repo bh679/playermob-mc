@@ -126,7 +126,7 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
         leap.reset();
         mob.setMarchingCarriages(true); // the door reflex may assume the train axis while we walk
         mover.beginRun();
-        mover.moveToward(approachPoint(mob.effectiveTrainMarchDir()), true);
+        mover.moveToward(target, true);
     }
 
     @Override
@@ -171,11 +171,12 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
         target = next;
         mob.getLookControl().setLookAt(target.x, target.y, target.z);
 
-        // We walk to the near edge of our own group, and navigation reports done there. A
-        // few ticks of "done at the edge" means we're as close as we can walk (and the carry
-        // reading is clean), so hop from here. "Done" only counts once a search has actually
-        // run this approach: a deferred or skipped search leaves navigation done without
-        // the mob having walked anywhere.
+        // Vanilla navigation can't path over the gap, so it stops at the near edge and reports
+        // done. (With Sable Pathfinder or Sable Mob Paths the path can lead straight across a
+        // narrow gap, and the mob simply walks over.) A few ticks of "done at the edge" means
+        // we're as close as we can walk (and the carry reading is clean), so hop from here.
+        // "Done" only counts once a search has actually run this approach: a deferred or
+        // skipped search leaves navigation done without the mob having walked anywhere.
         if (mob.getNavigation().isDone() && mover.searchedThisRun()) {
             if (++settleTicks >= SETTLE_TICKS) {
                 leap.launch(mob, target, TrainConfinement.groupGapWidth(mob, dir));
@@ -183,19 +184,6 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
             return;
         }
         settleTicks = 0;
-        mover.moveToward(approachPoint(dir), false);
-    }
-
-    /**
-     * Where to walk before the hop: just inside the edge of our own group, facing the gap.
-     * Pathing at the far group's room instead ({@link #target}) is a search that can never
-     * succeed. Sable maps it into our sub-level's frame, where it lands in empty plot space,
-     * and the search spends its whole node budget reading unloaded chunks: multi-second
-     * server stalls. Falls back to that far target (still rate-limited by the mover) only if
-     * the edge can't be resolved.
-     */
-    private Vec3 approachPoint(int dir) {
-        Vec3 edge = dir == 0 ? null : TrainConfinement.groupEdgeTarget(mob, dir);
-        return edge != null ? edge : target;
+        mover.moveToward(target, false);
     }
 }

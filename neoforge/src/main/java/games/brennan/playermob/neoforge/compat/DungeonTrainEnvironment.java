@@ -566,33 +566,6 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         return new Vec3(targetX, self.getY(), centerZ);
     }
 
-    /**
-     * How far inside our group's world box the edge waypoint sits: the centre of the outermost
-     * block column. The hop is sized from the gap width alone, so the mob should stop as close
-     * to the lip as the old (far-target, partial) path took it.
-     */
-    private static final double EDGE_INSET = 0.5;
-
-    @Override
-    public Vec3 groupEdgeTarget(Entity self, int dir) {
-        if (dir == 0) {
-            return null;
-        }
-        Trains.Carriage c = carriageAt(self);
-        if (c == null) {
-            return null;
-        }
-        AABBdc bb = c.ship().worldAABB();
-        if (bb == null) {
-            return null;
-        }
-        // Same X-axis train geometry as nextCarriageTarget / groupGapWidth: marching down we
-        // leave through our min-X end, marching up through our max-X end.
-        double edgeX = dir < 0 ? bb.minX() + EDGE_INSET : bb.maxX() - EDGE_INSET;
-        double centerZ = (bb.minZ() + bb.maxZ()) / 2.0;
-        return new Vec3(edgeX, self.getY(), centerZ);
-    }
-
     @Override
     public void openBlockingDoor(Entity self) {
         if (!(self.level() instanceof ServerLevel level)) {
