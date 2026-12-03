@@ -232,6 +232,7 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
         leapRepathCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, LEAP_REPATH_INTERVAL);
         leap.reset(mob);
         mob.setCrouching(false);
+        TrainMotionDiag.fleeLeap(mob, "begin", leapDir, 0);
         // Start walking to the gap edge immediately. Vanilla nav can't cross the gap, so it stops
         // at the near edge — tickLeap settles there and launches the hop from the edge (not from
         // wherever the flee retreat happened to end).
@@ -251,17 +252,17 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
     private void tickLeap() {
         if (leap.isLaunched()) {
             if (leap.tickFlight(mob)) {
-                endLeap(); // landed (or timed out) on the far group — resume fleeing/hiding here
+                endLeap("flight"); // landed (or timed out) on the far group — resume fleeing/hiding here
             }
             return;
         }
         if (++leapTicks > LEAP_APPROACH_TIMEOUT_TICKS) {
-            endLeap(); // couldn't reach the edge in time — fall back to normal fleeing
+            endLeap("timeout"); // couldn't reach the edge in time — fall back to normal fleeing
             return;
         }
         Vec3 target = TrainConfinement.nextGroupTarget(mob, leapDir);
         if (target == null) {
-            endLeap(); // lost the adjacent group — flee the normal way
+            endLeap("lost"); // lost the adjacent group — flee the normal way
             return;
         }
         leap.trackCarry(mob);
@@ -288,7 +289,8 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
 
     /** Clear the hop and return to the FLEE phase (which re-evaluates: hide on the far side, or
      *  bolt again if the threat is still close). Also clears the crossing-gap latch. */
-    private void endLeap() {
+    private void endLeap(String reason) {
+        TrainMotionDiag.fleeLeap(mob, "end:" + reason, leapDir, leapTicks);
         mob.setCrossingGap(false);
         leap.reset(mob);
         leapDir = 0;

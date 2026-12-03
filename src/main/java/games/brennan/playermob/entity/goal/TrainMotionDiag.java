@@ -160,6 +160,18 @@ public final class TrainMotionDiag {
             mob.getTarget() != null, TrainConfinement.isConfined(mob));
     }
 
+    /** Call when the flee escape begins or ends its gap leap ({@code event} is begin or end:reason). */
+    static void fleeLeap(PlayerMobEntity mob, String event, int dir, int ticks) {
+        if (!ENABLED) {
+            return;
+        }
+        GroupBox own = TrainConfinement.groupBox(mob);
+        String zOff = own == null ? "na" : f(mob.getZ() - (own.minZ() + own.maxZ()) / 2.0);
+        LOGGER.info("[GapDiag] FLEE mob={} event={} dir={} ticks={} ownEdge={} zOff={} launched={}",
+            mob.getId(), event, dir, ticks, dir == 0 ? "na" : f(TrainConfinement.ownEdgeDistance(mob, dir)),
+            zOff, LEAPS.containsKey(mob));
+    }
+
     /**
      * Call when a mob that was on the train last tick no longer is.
      *
