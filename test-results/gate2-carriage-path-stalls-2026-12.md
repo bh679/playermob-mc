@@ -54,6 +54,19 @@ time on one machine:
 - Mobs fall off the train in both arms (main and fix: 3–8 per run). Main leaps 3 ticks into a gap
   approach and rarely lands in the next carriage (4 of 89 leaps). The fix doesn't change this;
   it's worth its own issue.
+- **Active-mob counts differ between arms (15 vs 7 with Sable Pathfinder).** Totals are about 156
+  carriages on main against 88 on the fix. How many mobs ever engaged the carriage goals varies run
+  to run in both arms (fix arm 6–17, main 13–19 across 7 runs), and the fix doesn't touch `canUse`.
+  In this run, the 4 fix-arm mobs that engaged but didn't march all stopped logging about 70 s
+  before the window. That looks like falling off the train, not back-off parking: a parked mob still
+  logs a goal stop every 200 ticks. The search-rate drop is partly inflated by fewer active mobs.
+  Per active mob it is still about 38× (main 3.3/s, fix 0.09/s).
+- **A slow first search parks a mob for 5 s.** Mobs 14 and 15 had a first search of 17–23 ms during
+  setup contention, then waited 100 ticks: a first search has no prior position, so it can't count
+  as progress. This is visible only under Sable Pathfinder with a loaded CPU.
+- **The unloaded-chunk skip never fired** (0 SKIPPED in any run). It is covered by unit tests only.
+  It checks the world-space target, and the second watchdog stack's `EmptyLevelChunk` reads may
+  happen in Sable's plot frame instead, so it may not guard that stack.
 - Two servers and two clients shared the CPU (and other sessions were building). Tick magnitudes
   are soft; the before/after ratios are large enough to trust.
 
