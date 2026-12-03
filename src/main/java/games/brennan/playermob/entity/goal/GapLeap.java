@@ -85,6 +85,11 @@ final class GapLeap {
     static final double EDGE_INSET = 0.4;
     /** Minimum ticks between path searches toward the own edge while closing in. */
     static final int CLOSE_IN_REPATH_TICKS = 10;
+    /** Widest gap (blocks) worth leaping. The sprint jump reaches about 2.85 blocks, so a wider
+     *  gap is not a seam but the end of the loaded train (DT's rolling window can leave the next
+     *  group hundreds of blocks away); leaping it means falling off. Live train: a flee hop
+     *  launched over a 187-block gap. */
+    static final double MAX_LEAP_GAP = 2.5;
 
     /** What an approaching mob should do this tick. See {@link #approach}. */
     enum Approach {
@@ -331,6 +336,15 @@ final class GapLeap {
         double span = farEdgeDistance >= gapWidth ? farEdgeDistance : gapWidth;
         double needed = span + LANDING_MARGIN;
         return Math.min(SPRINT_SPEED, Math.max(MIN_HOP_SPEED, needed / airTicks));
+    }
+
+    /**
+     * Whether a gap of {@code gapWidth} blocks can be leapt at all. An unmeasurable gap
+     * ({@link TrainConfinement#UNKNOWN_GAP}) keeps the old behaviour and is leapt; a measured gap
+     * wider than {@link #MAX_LEAP_GAP} is the end of the train, not a seam. Pure.
+     */
+    public static boolean isLeapable(double gapWidth) {
+        return gapWidth < 0.0 || gapWidth <= MAX_LEAP_GAP;
     }
 
     /** A gap small enough to step over: measurable (non-negative) and within the threshold. */

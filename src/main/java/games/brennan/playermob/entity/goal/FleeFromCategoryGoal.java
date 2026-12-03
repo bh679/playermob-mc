@@ -214,9 +214,10 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
             if (TrainConfinement.nextCarriageTarget(mob, d) != null) {
                 continue;
             }
-            // ...with a group on the far side to land on.
+            // ...with a group on the far side to land on, close enough to reach (a wider gap is
+            // the end of the loaded train: leaping it means falling off).
             Vec3 group = TrainConfinement.nextGroupTarget(mob, d);
-            if (group != null) {
+            if (group != null && GapLeap.isLeapable(TrainConfinement.groupGapWidth(mob, d))) {
                 candidates.add(new BoundaryLeap(d, group.x));
             }
         }

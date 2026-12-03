@@ -5,6 +5,7 @@ import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -172,5 +173,14 @@ class GapLeapTest {
         assertEquals(GapLeap.SPRINT_SPEED, GapLeap.hopSpeed(3.0, GapLeap.LAUNCH_UP, 0.5), 0.0);
         assertEquals(GapLeap.SPRINT_SPEED,
                 GapLeap.hopSpeed(TrainConfinement.UNKNOWN_GAP, GapLeap.LAUNCH_UP, 0.5), 0.0);
+    }
+
+    @Test
+    void seamsAndUnknownGapsAreLeapableButTrainEndsAreNot() {
+        assertTrue(GapLeap.isLeapable(0.4));
+        assertTrue(GapLeap.isLeapable(GapLeap.MAX_LEAP_GAP));
+        assertTrue(GapLeap.isLeapable(TrainConfinement.UNKNOWN_GAP));
+        assertFalse(GapLeap.isLeapable(GapLeap.MAX_LEAP_GAP + 0.01));
+        assertFalse(GapLeap.isLeapable(187.4));
     }
 }
