@@ -140,6 +140,21 @@ public final class TrainConfinement {
         return environment.groupGapWidth(self, dir);
     }
 
+    /** The group {@code self} rides; see {@link TrainEnvironment#groupBox}. */
+    public static TrainEnvironment.GroupBox groupBox(Entity self) {
+        return environment.groupBox(self);
+    }
+
+    /** The group exactly under {@code self} (null over a seam); see {@link TrainEnvironment#groupBoxUnder}. */
+    public static TrainEnvironment.GroupBox groupBoxUnder(Entity self) {
+        return environment.groupBoxUnder(self);
+    }
+
+    /** The adjacent group in {@code dir}; see {@link TrainEnvironment#adjacentGroupBox}. */
+    public static TrainEnvironment.GroupBox adjacentGroupBox(Entity self, int dir) {
+        return environment.adjacentGroupBox(self, dir);
+    }
+
     /**
      * Open a closed door {@code self} is standing against on a train (wooden
      * directly, iron/copper via its control). No-op off a train / without a train

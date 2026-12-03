@@ -229,7 +229,7 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
         leapTicks = 0;
         leapSettleTicks = 0;
         leapRepathCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, LEAP_REPATH_INTERVAL);
-        leap.reset();
+        leap.reset(mob);
         mob.setCrouching(false);
         // Start walking to the gap edge immediately. Vanilla nav can't cross the gap, so it stops
         // at the near edge — tickLeap settles there and launches the hop from the edge (not from
@@ -283,7 +283,7 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
      *  bolt again if the threat is still close). Also clears the crossing-gap latch. */
     private void endLeap() {
         mob.setCrossingGap(false);
-        leap.reset();
+        leap.reset(mob);
         leapDir = 0;
         leapTicks = 0;
         leapSettleTicks = 0;
@@ -297,7 +297,7 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
         mob.getNavigation().stop();
         mob.setFleeing(false);
         mob.setCrossingGap(false); // clear in case we stopped mid-leap
-        leap.reset();
+        leap.reset(mob);
         this.threat = null;
         this.phase = Phase.FLEE;
         this.hideTicksLeft = 0;

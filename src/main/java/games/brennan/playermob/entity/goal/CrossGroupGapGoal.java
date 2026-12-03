@@ -123,7 +123,7 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
     public void start() {
         phaseTicks = 0;
         settleTicks = 0;
-        leap.reset();
+        leap.reset(mob);
         mob.setMarchingCarriages(true); // the door reflex may assume the train axis while we walk
         mover.beginRun();
         mover.moveToward(target, true);
@@ -134,7 +134,7 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
         mob.getNavigation().stop();
         mob.setCrossingGap(false);
         mob.setMarchingCarriages(false);
-        leap.reset();
+        leap.reset(mob);
         target = null;
         phaseTicks = 0;
         settleTicks = 0;

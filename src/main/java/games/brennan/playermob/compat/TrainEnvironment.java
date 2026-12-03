@@ -219,6 +219,33 @@ public interface TrainEnvironment {
     default Vec3 boardingSpot(Entity self, AABB carriageBox) { return null; }
 
     /**
+     * A carriage group's current world box plus its room range, for train-motion diagnostics and
+     * edge-relative hop sizing. Vanilla types only, so the seam compiles on every loader.
+     *
+     * @param lowPIdx  the group's lowest room index (stable identity while the group exists)
+     * @param highPIdx the group's highest room index
+     */
+    record GroupBox(int lowPIdx, int highPIdx, double minX, double maxX,
+                    double minY, double minZ, double maxZ) {
+        public int rooms() {
+            return highPIdx - lowPIdx + 1;
+        }
+    }
+
+    /** The group {@code self} rides (same resolution as {@link #isOnTrain}), or {@code null}. */
+    default GroupBox groupBox(Entity self) { return null; }
+
+    /**
+     * The group whose world-X span <em>exactly</em> holds {@code self} (no X margin; Y/Z keep the
+     * ride margin), or {@code null} — e.g. while the mob is over the seam between two groups.
+     * Unlike {@link #groupBox} it tells adjacent groups apart at a tight seam.
+     */
+    default GroupBox groupBoxUnder(Entity self) { return null; }
+
+    /** The adjacent same-train group in step direction {@code dir}, or {@code null}. */
+    default GroupBox adjacentGroupBox(Entity self, int dir) { return null; }
+
+    /**
      * No-op environment used whenever no train mod is active. Reports every
      * entity as not on a train, so confinement never engages.
      */

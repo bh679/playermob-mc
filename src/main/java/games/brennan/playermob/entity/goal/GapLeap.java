@@ -138,6 +138,7 @@ final class GapLeap {
         this.launchCarry = measuredCarry; // freeze the train's carry velocity for the airborne phase
         double rise = hopRise(gapWidth);
         this.hopSpeed = hopSpeed(gapWidth, rise);
+        TrainMotionDiag.launch(mob, target, gapWidth, hopSpeed, rise, launchCarry);
         mob.setCrossingGap(true);
         mob.getNavigation().stop();
         Vec3 fwd = launchVelocity(mob.position(), target, hopSpeed, 0.0);
@@ -154,6 +155,7 @@ final class GapLeap {
      */
     boolean tickFlight(PlayerMobEntity mob) {
         flightTicks++;
+        TrainMotionDiag.flight(mob, launchCarry, hopSpeed);
 
         // Back on solid ground: the reliable landing signal for a small hop. Neither signal below
         // fires at a tight seam — the mob's AABB may never leave a carriage box (so leftOrigin
@@ -194,6 +196,14 @@ final class GapLeap {
     /** Clear all leap state so the owning goal can re-arm. Does not touch the mob's
      *  {@code crossingGap} flag — the owning goal clears that. */
     void reset() {
+        reset(null);
+    }
+
+    /** {@link #reset()}, also closing {@code mob}'s leap diagnostics if a leap was in flight. */
+    void reset(PlayerMobEntity mob) {
+        if (mob != null && launched) {
+            TrainMotionDiag.reset(mob);
+        }
         launched = false;
         leftOrigin = false;
         flightTicks = 0;
