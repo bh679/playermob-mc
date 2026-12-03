@@ -128,4 +128,20 @@ class TrainConfinementTest {
         @Override public Vec3 nextGroupTarget(Entity self, int dir) { return null; }
         @Override public ReboardTarget nearestCarriage(Entity self, double radius) { return null; }
     }
+    @Test
+    void edgeDistanceIsMeasuredTowardTheMarchDirection() {
+        TrainEnvironment.GroupBox box = new TrainEnvironment.GroupBox(0, 2, 100.0, 137.0, 78.0, -3.5, 3.5);
+        assertEquals(1.0, TrainConfinement.edgeDistance(box, 101.0, -1), 1e-9);
+        assertEquals(36.0, TrainConfinement.edgeDistance(box, 101.0, +1), 1e-9);
+        assertEquals(-0.5, TrainConfinement.edgeDistance(box, 137.5, +1), 1e-9, "past the edge reads negative");
+        assertEquals(3, box.rooms());
+    }
+
+    @Test
+    void edgeHelpersAreUnknownOffATrain() {
+        Entity e = null;
+        assertEquals(TrainConfinement.UNKNOWN_GAP, TrainConfinement.ownEdgeDistance(e, 1));
+        assertEquals(TrainConfinement.UNKNOWN_GAP, TrainConfinement.farEdgeDistance(e, 1));
+        assertNull(TrainConfinement.ownEdgePoint(e, 1, 0.4));
+    }
 }

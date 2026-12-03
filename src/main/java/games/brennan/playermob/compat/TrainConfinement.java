@@ -156,6 +156,47 @@ public final class TrainConfinement {
     }
 
     /**
+     * Blocks from {@code self} to its own group's edge in march direction {@code dir}, or
+     * {@link #UNKNOWN_GAP} off a train. Negative once the mob is past that edge.
+     */
+    public static double ownEdgeDistance(Entity self, int dir) {
+        TrainEnvironment.GroupBox own = groupBox(self);
+        return own == null ? UNKNOWN_GAP : edgeDistance(own, self.getX(), dir);
+    }
+
+    /**
+     * Blocks from {@code self} to the near edge of the adjacent group in {@code dir}, or
+     * {@link #UNKNOWN_GAP} if there is none.
+     */
+    public static double farEdgeDistance(Entity self, int dir) {
+        TrainEnvironment.GroupBox far = adjacentGroupBox(self, dir);
+        if (far == null) {
+            return UNKNOWN_GAP;
+        }
+        // The adjacent group's near edge is its max-X face marching down, its min-X face marching up.
+        return dir < 0 ? self.getX() - far.maxX() : far.minX() - self.getX();
+    }
+
+    /** Distance from world-X {@code x} to {@code box}'s edge in direction {@code dir}. Pure. */
+    public static double edgeDistance(TrainEnvironment.GroupBox box, double x, int dir) {
+        return dir < 0 ? x - box.minX() : box.maxX() - x;
+    }
+
+    /**
+     * World point {@code inset} blocks inside {@code self}'s own group edge in {@code dir}, on the
+     * group's Z centreline at the mob's height, or {@code null} off a train. Where a mob closes in
+     * on a gap before hopping it.
+     */
+    public static Vec3 ownEdgePoint(Entity self, int dir, double inset) {
+        TrainEnvironment.GroupBox own = groupBox(self);
+        if (own == null) {
+            return null;
+        }
+        double x = dir < 0 ? own.minX() + inset : own.maxX() - inset;
+        return new Vec3(x, self.getY(), (own.minZ() + own.maxZ()) / 2.0);
+    }
+
+    /**
      * Open a closed door {@code self} is standing against on a train (wooden
      * directly, iron/copper via its control). No-op off a train / without a train
      * mod — see {@link TrainEnvironment#openBlockingDoor}.

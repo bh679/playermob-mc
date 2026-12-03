@@ -265,14 +265,20 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
         }
         leap.trackCarry(mob);
         mob.getLookControl().setLookAt(target.x, target.y, target.z);
-        if (mob.getNavigation().isDone()) {
-            // As close to the gap as vanilla can walk (and the carry reading is clean) → hop.
+        // Launch only at the edge (GapLeap.approach): with no path, navigation is "done" on the
+        // first tick wherever the flee stopped, and a hop from there lands back on this group or
+        // off its side. When navigation stops short, walk straight to the edge first.
+        GapLeap.Approach step = leap.approach(mob, leapDir, mob.getNavigation().isDone(), sprintSpeed);
+        if (step == GapLeap.Approach.LAUNCH) {
             if (++leapSettleTicks >= mob.reactTicks(ReactionChannel.MOVEMENT, LEAP_SETTLE_TICKS)) {
                 leap.launch(mob, target, TrainConfinement.groupGapWidth(mob, leapDir));
             }
             return;
         }
         leapSettleTicks = 0;
+        if (step == GapLeap.Approach.CLOSE_IN) {
+            return;
+        }
         if (--leapRepathCooldown <= 0) {
             leapRepathCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, LEAP_REPATH_INTERVAL);
             mob.getNavigation().moveTo(target.x, target.y, target.z, sprintSpeed);

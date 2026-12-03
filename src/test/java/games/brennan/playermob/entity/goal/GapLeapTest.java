@@ -135,4 +135,42 @@ class GapLeapTest {
         // carry dominates and the mob lands behind where it started.
         assertTrue(GapLeap.hopSpeed(0.0, GapLeap.HOP_UP) >= GapLeap.MIN_HOP_SPEED);
     }
+    // ---- Edge-relative hop sizing ----------------------------------------------------
+    // The mob launches up to LAUNCH_EDGE_MAX short of its own edge, so the hop must cover the
+    // distance to the far group's near edge, not only the seam.
+
+    private static double travelFrom(double gap, double farEdge) {
+        double airTicks = 2.0 * GapLeap.HOP_UP / GapLeap.GRAVITY_PER_TICK;
+        return GapLeap.hopSpeed(gap, GapLeap.HOP_UP, farEdge) * airTicks;
+    }
+
+    @Test
+    void aLaunchAtTheEdgeLimitStillClearsTheFarEdge() {
+        // Furthest allowed launch: LAUNCH_EDGE_MAX back from our edge, across DT's widest seam.
+        double gap = 0.5;
+        double farEdge = GapLeap.LAUNCH_EDGE_MAX + gap;
+        assertTrue(travelFrom(gap, farEdge) >= farEdge + 1.0,
+                "launch " + farEdge + " from the far edge travelled " + travelFrom(gap, farEdge));
+    }
+
+    @Test
+    void unknownFarEdgeFallsBackToGapSizing() {
+        assertEquals(GapLeap.hopSpeed(0.4, GapLeap.HOP_UP),
+                GapLeap.hopSpeed(0.4, GapLeap.HOP_UP, TrainConfinement.UNKNOWN_GAP), EPS);
+    }
+
+    @Test
+    void aFarEdgeCloserThanTheGapNeverShrinksTheHop() {
+        // A jittery AABB can put the far edge nearer than the measured seam; size to the seam then.
+        assertEquals(GapLeap.hopSpeed(0.4, GapLeap.HOP_UP),
+                GapLeap.hopSpeed(0.4, GapLeap.HOP_UP, 0.1), EPS);
+    }
+
+    @Test
+    void wideGapsKeepTheSprintJumpWhateverTheEdgeDistance() {
+        // The flee escape and any wider spacing must stay bit-identical.
+        assertEquals(GapLeap.SPRINT_SPEED, GapLeap.hopSpeed(3.0, GapLeap.LAUNCH_UP, 0.5), 0.0);
+        assertEquals(GapLeap.SPRINT_SPEED,
+                GapLeap.hopSpeed(TrainConfinement.UNKNOWN_GAP, GapLeap.LAUNCH_UP, 0.5), 0.0);
+    }
 }
