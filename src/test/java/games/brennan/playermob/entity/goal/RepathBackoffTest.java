@@ -66,13 +66,21 @@ class RepathBackoffTest {
     }
 
     @Test
-    void slowSearchJumpsStraightToTheCapEvenIfComplete() {
+    void slowSearchWithoutProgressJumpsStraightToTheCap() {
         RepathBackoff b = new RepathBackoff();
-        b.record(0, Outcome.COMPLETE, RepathBackoff.SLOW_SEARCH_NANOS + 1, BASE);
+        b.record(0, Outcome.PARTIAL, RepathBackoff.SLOW_SEARCH_NANOS + 1, BASE);
         assertEquals(RepathBackoff.MAX_INTERVAL_TICKS, b.interval());
         assertFalse(b.maySearch(1, true), "a slow search allows no early retry");
         assertFalse(b.maySearch(RepathBackoff.MAX_INTERVAL_TICKS - 1, true));
         assertTrue(b.maySearch(RepathBackoff.MAX_INTERVAL_TICKS, false));
+    }
+
+    @Test
+    void slowCompleteSearchDoublesTheBaseAndAllowsNoEarlyRetry() {
+        RepathBackoff b = new RepathBackoff();
+        b.record(0, Outcome.COMPLETE, RepathBackoff.SLOW_SEARCH_NANOS + 1, BASE);
+        assertEquals(2 * BASE, b.interval());
+        assertFalse(b.maySearch(5, true));
     }
 
     @Test
@@ -118,6 +126,45 @@ class RepathBackoffTest {
         b.record(RepathBackoff.MAX_INTERVAL_TICKS, Outcome.SKIPPED, 0, BASE);
         assertFalse(b.maySearch(RepathBackoff.MAX_INTERVAL_TICKS + 5, true, true),
             "a skipped search does not clear the slow flag");
+    }
+
+    @Test
+    void partialWhileProgressingKeepsTheBaseInterval() {
+        // With Sable Pathfinder every carriage path is partial, even while the mob walks.
+        RepathBackoff b = new RepathBackoff();
+        for (long now = 0; now < 100; now += BASE) {
+            b.record(now, Outcome.PARTIAL, FAST, BASE, true);
+            assertEquals(BASE, b.interval(), "a progressing mob is never backed off");
+        }
+        assertTrue(b.maySearch(102, true), "early retry stays open while progressing");
+    }
+
+    @Test
+    void progressResetsANoProgressStreak() {
+        RepathBackoff b = new RepathBackoff();
+        b.record(0, Outcome.PARTIAL, FAST, BASE, false);
+        b.record(20, Outcome.PARTIAL, FAST, BASE, false);
+        assertEquals(4 * BASE, b.interval());
+        b.record(60, Outcome.PARTIAL, FAST, BASE, true);
+        assertEquals(BASE, b.interval());
+    }
+
+    @Test
+    void slowButProgressingDoublesTheBaseInsteadOfCapping() {
+        RepathBackoff b = new RepathBackoff();
+        b.record(0, Outcome.PARTIAL, RepathBackoff.SLOW_SEARCH_NANOS + 1, BASE, true);
+        assertEquals(2 * BASE, b.interval());
+        assertFalse(b.maySearch(5, true, true), "no retry ahead of schedule after a slow search");
+        assertTrue(b.isDue(2 * BASE));
+    }
+
+    @Test
+    void failedSearchIsNeverGoodEvenWhenProgressing() {
+        RepathBackoff b = new RepathBackoff();
+        b.record(0, Outcome.FAILED, FAST, BASE, true);
+        assertEquals(2 * BASE, b.interval());
+        b.record(20, Outcome.SKIPPED, 0, BASE, true);
+        assertEquals(4 * BASE, b.interval());
     }
 
     @Test

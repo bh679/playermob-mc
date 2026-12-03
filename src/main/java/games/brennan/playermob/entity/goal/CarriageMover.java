@@ -57,8 +57,9 @@ final class CarriageMover {
 
     /** Call from the goal's {@code start()}: forget the last target, keep the back-off. */
     void beginRun() {
+        // lastSearchFramePos is kept: a mob that walked into a new room since its last search
+        // has made progress, and may look again as soon as the next hop starts.
         lastFrameBlock = null;
-        lastSearchFramePos = null;
         searchedThisRun = false;
     }
 
@@ -115,7 +116,7 @@ final class CarriageMover {
         searchedThisRun = true;
         lastFrameBlock = frameBlock;
         lastSearchFramePos = framePos;
-        backoff.record(now, outcome, elapsed, base);
+        backoff.record(now, outcome, elapsed, base, progressed);
         log(outcome, elapsed, path, target);
     }
 

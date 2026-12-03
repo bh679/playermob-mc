@@ -11,12 +11,13 @@ package games.brennan.playermob.entity.goal;
  * partial search is the expensive kind: it spends the whole node budget, sometimes reading
  * unloaded chunks. Dungeon Train's watchdog saw single ticks of 1.5–6 s.</p>
  *
- * <p><b>Schedule.</b> A {@link Outcome#COMPLETE complete} path keeps the base interval, so a mob
- * that can reach its room tracks it exactly as before. Each partial, failed or skipped search
- * doubles the interval, up to {@link #MAX_INTERVAL_TICKS}. A search slower than
- * {@link #SLOW_SEARCH_NANOS} goes straight to the cap, whatever it returned. An early retry
- * (on goal start, or when navigation finishes early) is only allowed after a fast complete
- * search, and never sooner than {@link #MIN_GAP_TICKS} after the last one.</p>
+ * <p><b>Schedule.</b> A good search (a complete path, or a partial one while the mob is making
+ * progress) keeps the base interval, so a mob walking room to room tracks its target as before.
+ * A failed, skipped, or no-progress partial search doubles the interval, up to
+ * {@link #MAX_INTERVAL_TICKS}. A search slower than {@link #SLOW_SEARCH_NANOS} goes to the cap
+ * unless it was good. An early retry (on goal start, or when navigation finishes early) is
+ * only allowed after a fast good search, and never sooner than {@link #MIN_GAP_TICKS} after
+ * the last one.</p>
  *
  * <p>Not thread-safe; one instance per goal, used on the server thread.</p>
  */
@@ -55,7 +56,8 @@ public final class RepathBackoff {
     /**
      * True if a search may run at {@code now} ahead of schedule, because the caller has a
      * reason to look again (goal just started, or navigation finished early). Only after a
-     * fast complete search, so failures can never turn into a per-tick loop.
+     * fast good search (see {@link #record(long, Outcome, long, int, boolean)}), so failures
+     * can never turn into a per-tick loop.
      */
     public boolean allowsEarlyRetry(long now) {
         return earlyRetryAllowed && now - lastSearchTick >= MIN_GAP_TICKS;
@@ -83,27 +85,41 @@ public final class RepathBackoff {
         return wantsEarly && progressed && !lastSlow && now - lastSearchTick >= MIN_GAP_TICKS;
     }
 
+    /** {@link #record(long, Outcome, long, int, boolean)} for a mob that has not moved. */
+    public void record(long now, Outcome outcome, long elapsedNanos, int baseInterval) {
+        record(now, outcome, elapsedNanos, baseInterval, false);
+    }
+
     /**
      * Record a search (or a skipped one) at {@code now} and schedule the next.
      *
+     * <p>A search counts as <em>good</em> if it reached the target, or if it was partial but the
+     * mob has moved since the last one. Partial is not a reliable failure signal: with Sable
+     * Pathfinder installed, every carriage path comes back partial, even while the mob walks
+     * room to room. A good search keeps the base interval, or double the base if it was slow.
+     * Anything else (failed, skipped, partial while standing still) doubles the interval up to
+     * the cap, and a slow one goes straight to the cap.</p>
+     *
      * @param baseInterval the normal re-path interval in ticks (at least 1)
      * @param elapsedNanos how long the search took; 0 for a skipped one
+     * @param progressed   the mob moved meaningfully since its previous search
      */
-    public void record(long now, Outcome outcome, long elapsedNanos, int baseInterval) {
+    public void record(long now, Outcome outcome, long elapsedNanos, int baseInterval, boolean progressed) {
         int base = Math.max(1, baseInterval);
+        int cap = Math.max(base, MAX_INTERVAL_TICKS);
         boolean slow = elapsedNanos > SLOW_SEARCH_NANOS;
+        boolean good = outcome == Outcome.COMPLETE || (outcome == Outcome.PARTIAL && progressed);
         if (outcome != Outcome.SKIPPED) {
             lastSearchTick = now;
         }
-        if (slow) {
-            interval = Math.max(base, MAX_INTERVAL_TICKS);
-        } else if (outcome == Outcome.COMPLETE) {
-            interval = base;
+        if (good) {
+            interval = slow ? Math.min(cap, base * 2) : base;
+        } else if (slow) {
+            interval = cap;
         } else {
-            interval = interval <= 0 ? base * 2 : interval * 2;
-            interval = Math.min(Math.max(base, MAX_INTERVAL_TICKS), interval);
+            interval = Math.min(cap, interval <= 0 ? base * 2 : interval * 2);
         }
-        earlyRetryAllowed = outcome == Outcome.COMPLETE && !slow;
+        earlyRetryAllowed = good && !slow;
         if (outcome != Outcome.SKIPPED) {
             lastSlow = slow;
         }

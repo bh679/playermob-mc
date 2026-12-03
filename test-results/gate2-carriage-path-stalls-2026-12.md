@@ -11,7 +11,7 @@ on one machine.
 - **A (before)** = main 0.139.0, plus a log-only timing probe around both `issueMove` calls.
 - **B (after)** = this branch (0.139.2).
 
-## With Sable Pathfinder (the mod named in the watchdog stacks; Sable Mob Paths turns itself off)
+## With Sable Pathfinder (Sable Mob Paths turns itself off; searches go through Sable's own `createPath` hook, the frame named in the watchdog stacks)
 
 | | A before | B after |
 |---|---|---|
@@ -49,6 +49,10 @@ on one machine.
 - A tried lever, **capping the node budget** (`setMaxVisitedNodesMultiplier(0.25)`), made no
   difference with Sable Pathfinder (median 7.4 ms, max 203 ms) and seemed to cut real routes short
   without it (complete paths 43% vs 74%). It was reverted and is not in the PR.
+- **The 1.5–6 s stalls were not reproduced.** The worst tick in these runs was 632 ms (old main, with
+  Sable Pathfinder), and the unloaded-chunk stack (`EmptyLevelChunk` from `PathNavigationRegion`) did
+  not show up. That the fix removes them is inferred from the mechanism (re-searching every tick,
+  gap targets landing in empty plot space) and from the ~24× drop in searches, not measured.
 - Two servers and two clients shared the CPU (and other sessions were building), so tick
   magnitudes are soft; the before/after ratios are large enough to trust.
 
