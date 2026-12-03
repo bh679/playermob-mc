@@ -51,12 +51,13 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
     private int scanCooldown = 0;
     private int phaseTicks = 0;
     private int settleTicks = 0;
-    private int repathCooldown = 0;
+    private final CarriageMover mover;
     private Vec3 target;
 
     public CrossGroupGapGoal(PlayerMobEntity mob, double moveSpeed) {
         this.mob = mob;
         this.moveSpeed = moveSpeed;
+        this.mover = new CarriageMover(mob, "cross-gap", moveSpeed, REPATH_INTERVAL);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -122,10 +123,10 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
     public void start() {
         phaseTicks = 0;
         settleTicks = 0;
-        repathCooldown = 0;
         leap.reset();
         mob.setMarchingCarriages(true); // the door reflex may assume the train axis while we walk
-        issueMove();
+        mover.beginRun();
+        mover.moveToward(target, true);
     }
 
     @Override
@@ -137,7 +138,6 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
         target = null;
         phaseTicks = 0;
         settleTicks = 0;
-        repathCooldown = 0;
         scanCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, POST_VISIT_COOLDOWN);
     }
 
@@ -171,25 +171,19 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
         target = next;
         mob.getLookControl().setLookAt(target.x, target.y, target.z);
 
-        // Vanilla navigation can't path over the gap, so it stops at the near edge and
-        // reports done. A few ticks of "done at the edge" means we're as close as we can
-        // walk (and the carry reading is clean) — hop from here.
-        if (mob.getNavigation().isDone()) {
+        // Vanilla navigation can't path over the gap, so it stops at the near edge and reports
+        // done. (With Sable Pathfinder or Sable Mob Paths the path can lead straight across a
+        // narrow gap, and the mob simply walks over.) A few ticks of "done at the edge" means
+        // we're as close as we can walk (and the carry reading is clean), so hop from here.
+        // "Done" only counts once a search has actually run this approach: a deferred or
+        // skipped search leaves navigation done without the mob having walked anywhere.
+        if (mob.getNavigation().isDone() && mover.searchedThisRun()) {
             if (++settleTicks >= SETTLE_TICKS) {
                 leap.launch(mob, target, TrainConfinement.groupGapWidth(mob, dir));
             }
             return;
         }
         settleTicks = 0;
-        if (--repathCooldown <= 0) {
-            repathCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, REPATH_INTERVAL);
-            issueMove();
-        }
-    }
-
-    private void issueMove() {
-        if (target != null) {
-            mob.getNavigation().moveTo(target.x, target.y, target.z, moveSpeed);
-        }
+        mover.moveToward(target, false);
     }
 }
