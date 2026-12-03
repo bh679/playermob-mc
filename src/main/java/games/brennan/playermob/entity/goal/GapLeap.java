@@ -83,6 +83,8 @@ final class GapLeap {
     static final double LAUNCH_EDGE_MAX = 1.0;
     /** Where the mob walks to when navigation gave up short of the edge: this far inside it. */
     static final double EDGE_INSET = 0.4;
+    /** Minimum ticks between path searches toward the own edge while closing in. */
+    static final int CLOSE_IN_REPATH_TICKS = 10;
 
     /** What an approaching mob should do this tick. See {@link #approach}. */
     enum Approach {
@@ -98,6 +100,9 @@ final class GapLeap {
     private static final int MIN_AIRBORNE_TICKS = 3;
 
     private boolean launched = false;
+    /** Navigation to the far room gave up; now following a path to our own edge. */
+    private boolean closingIn = false;
+    private int closeInCooldown = 0;
     private boolean leftOrigin = false;
     private int flightTicks = 0;
     /** Sustained horizontal speed for the current hop, sized to the gap at {@link #launch}. */
@@ -154,16 +159,28 @@ final class GapLeap {
         if (edge == TrainConfinement.UNKNOWN_GAP) {
             return navDone ? Approach.LAUNCH : Approach.WALK;
         }
-        if (!navDone) {
+        if (closingIn && !mob.getNavigation().isDone()) {
+            return Approach.CLOSE_IN; // still following the path to our own edge
+        }
+        if (!closingIn && !navDone) {
             return Approach.WALK;
         }
         if (edge <= LAUNCH_EDGE_MAX) {
-            return Approach.LAUNCH;
+            // Only from the ground: a hop launched mid-air (a step or a bump) flew long and
+            // drifted off the side of the pad in the live-train runs.
+            return mob.onGround() ? Approach.LAUNCH : Approach.CLOSE_IN;
         }
-        Vec3 edgePoint = TrainConfinement.ownEdgePoint(mob, dir, EDGE_INSET);
-        if (edgePoint != null) {
-            mob.getMoveControl().setWantedPosition(edgePoint.x, edgePoint.y, edgePoint.z, speed);
+        // Navigation to the far room gave up short of the edge. Path to our own edge instead: the
+        // point is inside this group, so the path is complete, and it goes through the end door
+        // (the door reflex only opens doors on the mob's path; a straight walk rammed it shut).
+        if (--closeInCooldown <= 0) {
+            closeInCooldown = CLOSE_IN_REPATH_TICKS;
+            Vec3 edgePoint = TrainConfinement.ownEdgePoint(mob, dir, EDGE_INSET);
+            if (edgePoint != null) {
+                mob.getNavigation().moveTo(edgePoint.x, edgePoint.y, edgePoint.z, speed);
+            }
         }
+        closingIn = true;
         return Approach.CLOSE_IN;
     }
 
@@ -182,7 +199,12 @@ final class GapLeap {
         this.leftOrigin = false;
         this.flightTicks = 0;
         this.target = target;
-        this.launchCarry = measuredCarry; // freeze the train's carry velocity for the airborne phase
+        // Freeze the train's carry velocity for the airborne phase - but not for a tight seam. Live
+        // Dungeon Train flight data showed Sable keeps carrying an airborne rider with the train
+        // (every hop tick moved hop + 0.10 along X, the train's speed, in both directions), so the
+        // "carry" measured at the edge was only the mob's own walking speed. Adding it threw the
+        // hop 3-5 blocks deep or off the side of the pad. A wide or unknown gap keeps it unchanged.
+        this.launchCarry = isSmallGap(gapWidth) ? Vec3.ZERO : measuredCarry;
         double rise = hopRise(gapWidth);
         int dir = target.x >= mob.getX() ? 1 : -1;
         this.hopSpeed = hopSpeed(gapWidth, rise, TrainConfinement.farEdgeDistance(mob, dir));
@@ -253,6 +275,8 @@ final class GapLeap {
             TrainMotionDiag.reset(mob);
         }
         launched = false;
+        closingIn = false;
+        closeInCooldown = 0;
         leftOrigin = false;
         flightTicks = 0;
         target = null;

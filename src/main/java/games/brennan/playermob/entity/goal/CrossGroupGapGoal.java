@@ -43,6 +43,7 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
     private static final int POST_VISIT_COOLDOWN = 10;     // 0.5s after a crossing before rescanning
     private static final int EMPTY_SCAN_COOLDOWN = 20;     // 1s between checks when off-train / not latched
     private static final int BOUNDARY_COOLDOWN = 40;       // 2s when there's no further group to cross to
+    private static final int WALKED_ACROSS_CHECK_TICKS = 5; // how often to check for a walked-over seam
 
     private final PlayerMobEntity mob;
     private final double moveSpeed;
@@ -215,7 +216,9 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
 
     /** True once the mob stands on a different group from the one this run started on. */
     private boolean walkedAcross() {
-        if (originGroup == TrainConfinement.NO_CARRIAGE) {
+        // groupBoxUnder scans every carriage (it must tell groups apart at a tight seam, which the
+        // memoised lookup cannot), so check only every few ticks.
+        if (originGroup == TrainConfinement.NO_CARRIAGE || phaseTicks % WALKED_ACROSS_CHECK_TICKS != 0) {
             return false;
         }
         var under = TrainConfinement.groupBoxUnder(mob);
