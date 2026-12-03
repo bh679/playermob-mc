@@ -222,4 +222,15 @@ class RepathBackoffTest {
         assertTrue(b.maySearch(30, true, Progress.MOVED));
         assertFalse(b.maySearch(30, true, Progress.STILL), "a restart without moving waits");
     }
+
+    @Test
+    void skippedFirstSearchCannotLoopEveryTick() {
+        // A skipped search records no position, so the mob stays FIRST: that must not open the
+        // progress retry, or an unloaded target would be re-checked every tick.
+        RepathBackoff b = new RepathBackoff();
+        b.record(0, Outcome.SKIPPED, 0, BASE, Progress.FIRST);
+        assertFalse(b.maySearch(RepathBackoff.MIN_GAP_TICKS, true, Progress.FIRST));
+        assertFalse(b.maySearch(2 * BASE - 1, true, Progress.FIRST));
+        assertTrue(b.maySearch(2 * BASE, true, Progress.FIRST));
+    }
 }

@@ -20,8 +20,8 @@ package games.brennan.playermob.entity.goal;
  * moved since a search that was not slow, and never sooner than {@link #MIN_GAP_TICKS} after the last one.</p>
  *
  * <p><b>Thresholds.</b> With Sable Pathfinder installed every carriage search costs several
- * milliseconds (median about 6 ms, p99 about 24 ms on a Dungeon Train), so "slow" sits above
- * that: {@link #SLOW_SEARCH_NANOS} only removes the early retries, and
+ * milliseconds (median 5–6 ms on a Dungeon Train, with a long tail that grows under CPU load: p90
+ * 13 ms on a quiet run, 28–38 ms on a busy one), so "slow" sits above the usual cost: {@link #SLOW_SEARCH_NANOS} only removes the early retries, and
  * {@link #VERY_SLOW_SEARCH_NANOS} is the worst case that backs off fully.</p>
  *
  * <p>Not thread-safe; one instance per goal, used on the server thread.</p>
@@ -92,14 +92,15 @@ public final class RepathBackoff {
      * True if the schedule allows a search at {@code now}, or the caller wants an early look and
      * either the last search was fast and good, or the mob has moved since. A mob that walked a
      * partial path to its end, or reached the next room and restarted its goal, has new ground to
-     * search from. Not after a slow search, and never inside {@link #MIN_GAP_TICKS}. A mob
+     * search from. Only {@link Progress#MOVED} counts here: a mob with no earlier search has no
+     * evidence of moving. Not after a slow search, and never inside {@link #MIN_GAP_TICKS}. A mob
      * that stands still can't use the progress route, so it can't become a per-tick loop.
      */
     public boolean maySearch(long now, boolean wantsEarly, Progress progress) {
         if (isDue(now) || (wantsEarly && allowsEarlyRetry(now))) {
             return true;
         }
-        return wantsEarly && progress.counts() && !lastSlow && now - lastSearchTick >= MIN_GAP_TICKS;
+        return wantsEarly && progress == Progress.MOVED && !lastSlow && now - lastSearchTick >= MIN_GAP_TICKS;
     }
 
     /** {@link #record(long, Outcome, long, int, Progress)} for a mob that has not moved. */
