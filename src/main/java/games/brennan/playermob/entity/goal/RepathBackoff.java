@@ -11,13 +11,18 @@ package games.brennan.playermob.entity.goal;
  * partial search is the expensive kind: it spends the whole node budget, sometimes reading
  * unloaded chunks. Dungeon Train's watchdog saw single ticks of 1.5–6 s.</p>
  *
- * <p><b>Schedule.</b> A good search (a complete path, or a partial one while the mob is making
- * progress) keeps the base interval, so a mob walking room to room tracks its target as before.
- * A failed, skipped, or no-progress partial search doubles the interval, up to
- * {@link #MAX_INTERVAL_TICKS}. A search slower than {@link #SLOW_SEARCH_NANOS} goes to the cap
- * unless it was good. An early retry (on goal start, or when navigation finishes early) is
- * only allowed after a fast good search, and never sooner than {@link #MIN_GAP_TICKS} after
- * the last one.</p>
+ * <p><b>Schedule.</b> A good search (a complete path, or a partial one from a mob that moved
+ * since its last search, or that never searched before) keeps the base interval, so a mob
+ * walking room to room tracks its target as before. A failed, skipped, or standing-still
+ * partial search doubles the interval, up to {@link #MAX_INTERVAL_TICKS}. Only a search slower
+ * than {@link #VERY_SLOW_SEARCH_NANOS} goes straight to the cap. An early retry (on goal start,
+ * or when navigation finishes early) is allowed after a fast good search, or after the mob
+ * moved since a search that was not slow, and never sooner than {@link #MIN_GAP_TICKS} after the last one.</p>
+ *
+ * <p><b>Thresholds.</b> With Sable Pathfinder installed every carriage search costs several
+ * milliseconds (median about 6 ms, p99 about 24 ms on a Dungeon Train), so "slow" sits above
+ * that: {@link #SLOW_SEARCH_NANOS} only removes the early retries, and
+ * {@link #VERY_SLOW_SEARCH_NANOS} is the worst case that backs off fully.</p>
  *
  * <p>Not thread-safe; one instance per goal, used on the server thread.</p>
  */
@@ -35,10 +40,26 @@ public final class RepathBackoff {
         SKIPPED
     }
 
+    /** How far the mob got since its previous search. */
+    public enum Progress {
+        /** No previous search to compare with. Given the benefit of the doubt. */
+        FIRST,
+        /** Moved meaningfully since the previous search. */
+        MOVED,
+        /** Still about where the previous search left it. */
+        STILL;
+
+        boolean counts() {
+            return this != STILL;
+        }
+    }
+
     /** Longest wait between searches after repeated failures: 5 s. */
     public static final int MAX_INTERVAL_TICKS = 100;
-    /** A search slower than this (10 ms) is treated as the worst case and backs off fully. */
-    public static final long SLOW_SEARCH_NANOS = 10_000_000L;
+    /** A search slower than this (25 ms) allows no early retry of either kind, and doubles a good interval. */
+    public static final long SLOW_SEARCH_NANOS = 25_000_000L;
+    /** A search slower than this (50 ms) is the worst case: unless it was good, it backs off fully. */
+    public static final long VERY_SLOW_SEARCH_NANOS = 50_000_000L;
     /** Fewest ticks between two searches, even for early retries. */
     public static final int MIN_GAP_TICKS = 2;
 
@@ -56,73 +77,68 @@ public final class RepathBackoff {
     /**
      * True if a search may run at {@code now} ahead of schedule, because the caller has a
      * reason to look again (goal just started, or navigation finished early). Only after a
-     * fast good search (see {@link #record(long, Outcome, long, int, boolean)}), so failures
-     * can never turn into a per-tick loop.
+     * fast good search, so failures can never turn into a per-tick loop.
      */
     public boolean allowsEarlyRetry(long now) {
         return earlyRetryAllowed && now - lastSearchTick >= MIN_GAP_TICKS;
     }
 
-    /** True if either the schedule or an early retry allows a search at {@code now}. */
+    /** {@link #maySearch(long, boolean, Progress)} for a mob that has not moved. */
     public boolean maySearch(long now, boolean wantsEarly) {
-        return maySearch(now, wantsEarly, false);
+        return maySearch(now, wantsEarly, Progress.STILL);
     }
 
     /**
-     * Like {@link #maySearch(long, boolean)}, plus a retry after progress. A mob that walked a
-     * partial path to its end (an iron door, a block in the way) has moved since the last
-     * search, so looking again from the new spot is worth it, as it was before back-off
-     * existed. Allowed after any outcome except a slow search, and never inside
-     * {@link #MIN_GAP_TICKS}. A mob that stands still can't use it, so it can't become a
-     * per-tick loop.
-     *
-     * @param progressed the caller moved meaningfully since the last search
+     * True if the schedule allows a search at {@code now}, or the caller wants an early look and
+     * either the last search was fast and good, or the mob has moved since. A mob that walked a
+     * partial path to its end, or reached the next room and restarted its goal, has new ground to
+     * search from. Not after a slow search, and never inside {@link #MIN_GAP_TICKS}. A mob
+     * that stands still can't use the progress route, so it can't become a per-tick loop.
      */
-    public boolean maySearch(long now, boolean wantsEarly, boolean progressed) {
+    public boolean maySearch(long now, boolean wantsEarly, Progress progress) {
         if (isDue(now) || (wantsEarly && allowsEarlyRetry(now))) {
             return true;
         }
-        return wantsEarly && progressed && !lastSlow && now - lastSearchTick >= MIN_GAP_TICKS;
+        return wantsEarly && progress.counts() && !lastSlow && now - lastSearchTick >= MIN_GAP_TICKS;
     }
 
-    /** {@link #record(long, Outcome, long, int, boolean)} for a mob that has not moved. */
+    /** {@link #record(long, Outcome, long, int, Progress)} for a mob that has not moved. */
     public void record(long now, Outcome outcome, long elapsedNanos, int baseInterval) {
-        record(now, outcome, elapsedNanos, baseInterval, false);
+        record(now, outcome, elapsedNanos, baseInterval, Progress.STILL);
     }
 
     /**
      * Record a search (or a skipped one) at {@code now} and schedule the next.
      *
-     * <p>A search counts as <em>good</em> if it reached the target, or if it was partial but the
-     * mob has moved since the last one. Partial is not a reliable failure signal: with Sable
-     * Pathfinder installed, every carriage path comes back partial, even while the mob walks
-     * room to room. A good search keeps the base interval, or double the base if it was slow.
-     * Anything else (failed, skipped, partial while standing still) doubles the interval up to
-     * the cap, and a slow one goes straight to the cap.</p>
+     * <p>A search counts as <em>good</em> if it reached the target, or if it was partial and the
+     * mob moved since the last one (or never searched before). Partial is not a reliable failure
+     * signal: with Sable Pathfinder installed, every carriage path comes back partial, even while
+     * the mob walks room to room. A good search keeps the base interval, or double the base if it
+     * was slow. Anything else (failed, skipped, partial while standing still) doubles the interval
+     * up to the cap, and a very slow one goes straight to the cap.</p>
      *
      * @param baseInterval the normal re-path interval in ticks (at least 1)
      * @param elapsedNanos how long the search took; 0 for a skipped one
-     * @param progressed   the mob moved meaningfully since its previous search
+     * @param progress     how far the mob got since its previous search
      */
-    public void record(long now, Outcome outcome, long elapsedNanos, int baseInterval, boolean progressed) {
+    public void record(long now, Outcome outcome, long elapsedNanos, int baseInterval, Progress progress) {
         int base = Math.max(1, baseInterval);
         int cap = Math.max(base, MAX_INTERVAL_TICKS);
         boolean slow = elapsedNanos > SLOW_SEARCH_NANOS;
-        boolean good = outcome == Outcome.COMPLETE || (outcome == Outcome.PARTIAL && progressed);
+        boolean verySlow = elapsedNanos > VERY_SLOW_SEARCH_NANOS;
+        boolean good = outcome == Outcome.COMPLETE || (outcome == Outcome.PARTIAL && progress.counts());
         if (outcome != Outcome.SKIPPED) {
             lastSearchTick = now;
+            lastSlow = slow;
         }
         if (good) {
             interval = slow ? Math.min(cap, base * 2) : base;
-        } else if (slow) {
+        } else if (verySlow) {
             interval = cap;
         } else {
             interval = Math.min(cap, interval <= 0 ? base * 2 : interval * 2);
         }
         earlyRetryAllowed = good && !slow;
-        if (outcome != Outcome.SKIPPED) {
-            lastSlow = slow;
-        }
         nextDueTick = now + interval;
     }
 
