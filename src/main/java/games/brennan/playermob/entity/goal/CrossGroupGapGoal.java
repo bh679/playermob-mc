@@ -141,6 +141,10 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
 
     @Override
     public void stop() {
+        if (!leap.isLaunched()) {
+            TrainMotionDiag.approachEnd(mob, mob.effectiveTrainMarchDir(), phaseTicks, finished,
+                leap.isClosingIn(), mob.getNavigation().getPath());
+        }
         mob.getNavigation().stop();
         mob.setCrossingGap(false);
         mob.setMarchingCarriages(false);

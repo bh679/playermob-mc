@@ -117,6 +117,11 @@ final class GapLeap {
     private Vec3 measuredCarry = Vec3.ZERO;
     private Vec3 launchCarry = Vec3.ZERO;
 
+    /** True while closing in on the own edge by path (diagnostics). */
+    boolean isClosingIn() {
+        return closingIn;
+    }
+
     /** True once {@link #launch} has fired and before {@link #reset}. */
     boolean isLaunched() {
         return launched;

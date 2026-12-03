@@ -147,6 +147,19 @@ public final class TrainMotionDiag {
             mob.getId(), outcome, how, leap.ticks, leap.dir, into);
     }
 
+    /** Call when a gap approach ends without a leap: where the mob got to, and why it stopped. */
+    static void approachEnd(PlayerMobEntity mob, int dir, int ticks, boolean finished, boolean closingIn, Path path) {
+        if (!ENABLED) {
+            return;
+        }
+        double edge = TrainConfinement.ownEdgeDistance(mob, dir);
+        String pathState = path == null ? "none" : path.canReach() ? "complete" : "partial";
+        LOGGER.info("[GapDiag] APPROACH_END mob={} dir={} ticks={} finished={} closingIn={} ownEdge={} path={} "
+                + "onGround={} target={} confined={}",
+            mob.getId(), dir, ticks, finished, closingIn, f(edge), pathState, mob.onGround(),
+            mob.getTarget() != null, TrainConfinement.isConfined(mob));
+    }
+
     /**
      * Call when a mob that was on the train last tick no longer is.
      *
