@@ -37,7 +37,8 @@ public final class TrainMotionDiag {
     private static final int MAX_FLIGHT_LINES = 24;
     /** First flight tick whose ground contact counts as the landing (the launch tick is grounded). */
     private static final int MIN_LANDING_TICK = 2;
-    public static final int SAMPLE_INTERVAL_TICKS = 1200;
+    /** Sample period: every 10 s, so carriages advanced per mob-minute resolves room-to-room moves. */
+    public static final int SAMPLE_INTERVAL_TICKS = 200;
 
     private static final Map<PlayerMobEntity, Leap> LEAPS = new WeakHashMap<>();
     private static final Map<PlayerMobEntity, Integer> LAST_LAUNCH_TICK = new WeakHashMap<>();
@@ -137,8 +138,13 @@ public final class TrainMotionDiag {
         } else {
             outcome = "origin";
         }
-        LOGGER.info("[GapDiag] END mob={} outcome={} how={} ticks={} dir={}",
-            mob.getId(), outcome, how, leap.ticks, leap.dir);
+        // How far past the landing group's near edge the mob came down (blocks into its deck).
+        String into = "na";
+        if (under != null) {
+            into = f(leap.dir < 0 ? under.maxX() - mob.getX() : mob.getX() - under.minX());
+        }
+        LOGGER.info("[GapDiag] END mob={} outcome={} how={} ticks={} dir={} into={}",
+            mob.getId(), outcome, how, leap.ticks, leap.dir, into);
     }
 
     /**
@@ -163,17 +169,30 @@ public final class TrainMotionDiag {
             rooms = Integer.toString(last.rooms());
         }
         Vec3 v = mob.getDeltaMovement();
+        // Distance to the nearest carriage box now: ~0 means the mob is still on a deck whose
+        // group stopped resolving (DT dropping it), larger means it really left the train.
+        var near = TrainConfinement.nearestCarriage(mob, 16.0);
+        String nearest = near == null ? "none"
+            : f(distanceToBox(near.worldBox(), mob.getX(), mob.getY(), mob.getZ()));
         LOGGER.info("[FallDiag] mob={} crossing={} sinceLaunch={} xInto={} len={} rooms={} zOff={} halfW={} "
-                + "yAbove={} v={},{},{} hurt={} goals={}",
+                + "yAbove={} v={},{},{} hurt={} nearest={} goals={}",
             mob.getId(), mob.isCrossingGap(), sinceLaunch, xInto, len, rooms, zOff, halfW, yAbove,
-            f(v.x), f(v.y), f(v.z), mob.hurtTime, goals);
+            f(v.x), f(v.y), f(v.z), mob.hurtTime, nearest, goals);
     }
 
     /** Once per {@link #SAMPLE_INTERVAL_TICKS} per mob: the denominator for falls per mob-minute. */
     public static void sample(PlayerMobEntity mob, boolean confined) {
         if (ENABLED) {
-            LOGGER.info("[TrainDiag] SAMPLE mob={} confined={}", mob.getId(), confined);
+            LOGGER.info("[TrainDiag] SAMPLE mob={} confined={} carriage={}", mob.getId(), confined,
+                confined ? TrainConfinement.carriageIndex(mob) : "none");
         }
+    }
+
+    private static double distanceToBox(net.minecraft.world.phys.AABB b, double x, double y, double z) {
+        double dx = Math.max(Math.max(b.minX - x, 0.0), x - b.maxX);
+        double dy = Math.max(Math.max(b.minY - y, 0.0), y - b.maxY);
+        double dz = Math.max(Math.max(b.minZ - z, 0.0), z - b.maxZ);
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     private static String f(double v) {
