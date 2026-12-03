@@ -1591,6 +1591,23 @@
       "released": true,
       "released_in": "v0.139.0",
       "released_at": "2026-12-01T04:16:37Z"
+    },
+    {
+      "id": "carriage-path-stalls",
+      "version": "0.140.0",
+      "type": "perf",
+      "title": "Dungeon Train: PlayerMobs no longer stall the server while marching between carriages",
+      "summary": "On a Dungeon Train, PlayerMobs marching from room to room could freeze the server for whole seconds by re-planning their route every tick after a failed path. They now wait longer after a failed or slow route search and keep following a path that still works, so they search far less often and march at the same pace.",
+      "highlights": [
+        "Route searches while marching drop roughly 9-80x on a moving train; average server tick time with Sable Pathfinder fell from about 30 ms to 7 ms in testing",
+        "Mobs still advance room to room and cross gaps between carriage groups as before",
+        "Dungeon Train picks this up once it updates to this PlayerMob version"
+      ],
+      "pr": 289,
+      "date": "2026-12-03",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
