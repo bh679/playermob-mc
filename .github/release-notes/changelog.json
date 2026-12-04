@@ -1608,6 +1608,22 @@
       "released": true,
       "released_in": "v0.140.0",
       "released_at": "2026-12-03T10:29:50Z"
+    },
+    {
+      "id": "carriage-backoff-tune",
+      "version": "0.141.0",
+      "type": "fix",
+      "title": "PlayerMobs marching through a Dungeon Train pause less often",
+      "summary": "With Sable Pathfinder installed, a PlayerMob marching between carriages could stop for up to 5 seconds after a slightly slow route search. Ordinary searches no longer count as slow, so a marching mob only waits that long after a genuinely expensive search, while still keeping route searches far rarer than before 0.140.0.",
+      "highlights": [
+        "Only a route search over 50 ms makes a marching mob wait the full 5 seconds",
+        "A mob's first search, and a restart after walking on, no longer count as standing still"
+      ],
+      "pr": 292,
+      "date": "2026-12-04",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
