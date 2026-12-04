@@ -183,4 +183,26 @@ class GapLeapTest {
         assertFalse(GapLeap.isLeapable(GapLeap.MAX_LEAP_GAP + 0.01));
         assertFalse(GapLeap.isLeapable(187.4));
     }
+
+    @Test
+    void atTheEdgeLaunchesEvenWhileAPartialPathIsStillRunning() {
+        // Live train with Sable Pathfinder: the partial path never reports done at the seam.
+        assertEquals(GapLeap.Step.LAUNCH, GapLeap.decide(0.5, true, false, true, false));
+        assertEquals(GapLeap.Step.LAUNCH, GapLeap.decide(-0.2, true, true, true, false));
+        assertEquals(GapLeap.Step.HOLD, GapLeap.decide(0.5, false, false, true, false));
+    }
+
+    @Test
+    void awayFromTheEdgeWalksThenClosesIn() {
+        assertEquals(GapLeap.Step.WALK, GapLeap.decide(12.0, true, false, true, false));
+        assertEquals(GapLeap.Step.CLOSE_IN, GapLeap.decide(12.0, true, false, false, true));
+        assertEquals(GapLeap.Step.HOLD, GapLeap.decide(12.0, true, true, true, false));
+        assertEquals(GapLeap.Step.CLOSE_IN, GapLeap.decide(12.0, true, true, false, true));
+    }
+
+    @Test
+    void offATrainLaunchesWhenNavigationIsDone() {
+        assertEquals(GapLeap.Step.LAUNCH, GapLeap.decide(TrainConfinement.UNKNOWN_GAP, true, false, false, true));
+        assertEquals(GapLeap.Step.WALK, GapLeap.decide(TrainConfinement.UNKNOWN_GAP, true, false, true, false));
+    }
 }

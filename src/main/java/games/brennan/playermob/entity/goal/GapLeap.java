@@ -176,19 +176,16 @@ final class GapLeap {
      */
     Approach approach(PlayerMobEntity mob, int dir, boolean navDone, double speed) {
         double edge = TrainConfinement.ownEdgeDistance(mob, dir);
-        if (edge == TrainConfinement.UNKNOWN_GAP) {
-            return navDone ? Approach.LAUNCH : Approach.WALK;
-        }
-        if (closingIn && !mob.getNavigation().isDone()) {
-            return Approach.CLOSE_IN; // still following the path to our own edge
-        }
-        if (!closingIn && !navDone) {
-            return Approach.WALK;
-        }
-        if (edge <= LAUNCH_EDGE_MAX) {
-            // Only from the ground: a hop launched mid-air (a step or a bump) flew long and
-            // drifted off the side of the pad in the live-train runs.
-            return mob.onGround() ? Approach.LAUNCH : Approach.CLOSE_IN;
+        Step step = decide(edge, mob.onGround(), closingIn, !mob.getNavigation().isDone(), navDone);
+        switch (step) {
+            case LAUNCH:
+                return Approach.LAUNCH;
+            case WALK:
+                return Approach.WALK;
+            case HOLD:
+                return Approach.CLOSE_IN;
+            default:
+                break;
         }
         // Navigation to the far room gave up short of the edge. Path to our own edge instead: the
         // point is inside this group, so the path is complete, and it goes through the end door
@@ -202,6 +199,41 @@ final class GapLeap {
         }
         closingIn = true;
         return Approach.CLOSE_IN;
+    }
+
+    /** One approach tick's decision; see {@link #decide}. */
+    enum Step { LAUNCH, WALK, HOLD, CLOSE_IN }
+
+    /**
+     * Pure core of {@link #approach}.
+     *
+     * <ul>
+     *   <li>Off a train (unknown edge): launch once navigation is done, as before.</li>
+     *   <li>At the edge ({@code edge <= LAUNCH_EDGE_MAX}): launch from the ground, otherwise hold.
+     *       This comes before any navigation check: with a cross-sub-level pathfinder the path
+     *       stays partial (never "done") at a seam it cannot cross, and a mob that waited for it
+     *       stood at the edge until another goal took over.</li>
+     *   <li>Already closing in and still pathing: hold. Not closing in and navigation still
+     *       going: walk on.</li>
+     *   <li>Otherwise navigation stopped short: start closing in on the edge.</li>
+     * </ul>
+     */
+    static Step decide(double edge, boolean onGround, boolean closingIn, boolean pathing, boolean navDone) {
+        if (edge == TrainConfinement.UNKNOWN_GAP) {
+            return navDone ? Step.LAUNCH : Step.WALK;
+        }
+        if (edge <= LAUNCH_EDGE_MAX) {
+            // Only from the ground: a hop launched mid-air (a step or a bump) flew long and
+            // drifted off the side of the pad in the live-train runs.
+            return onGround ? Step.LAUNCH : Step.HOLD;
+        }
+        if (closingIn && pathing) {
+            return Step.HOLD; // still following the path to our own edge
+        }
+        if (!closingIn && !navDone) {
+            return Step.WALK;
+        }
+        return Step.CLOSE_IN;
     }
 
     /**
