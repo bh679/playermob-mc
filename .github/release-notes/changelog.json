@@ -1621,9 +1621,9 @@
       ],
       "pr": 292,
       "date": "2026-12-04",
-      "released": false,
-      "released_in": null,
-      "released_at": null
+      "released": true,
+      "released_in": "v0.142.0",
+      "released_at": "2026-12-04T14:39:52Z"
     },
     {
       "id": "gap-leap-and-falls",
@@ -1639,9 +1639,9 @@
       ],
       "pr": 294,
       "date": "2026-12-04",
-      "released": false,
-      "released_in": null,
-      "released_at": null
+      "released": true,
+      "released_in": "v0.142.0",
+      "released_at": "2026-12-04T14:39:52Z"
     }
   ]
 }
