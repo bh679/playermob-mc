@@ -1624,6 +1624,24 @@
       "released": false,
       "released_in": null,
       "released_at": null
+    },
+    {
+      "id": "gap-leap-and-falls",
+      "version": "0.142.0",
+      "type": "fix",
+      "title": "PlayerMobs cross between train carriage groups",
+      "summary": "On a Dungeon Train, PlayerMobs marching along the train now walk up to the gap between carriage groups and hop it cleanly, landing on the next group's deck instead of hopping in place and getting stuck at the end of a group.",
+      "highlights": [
+        "Gap hops now land in the next carriage group almost every time",
+        "PlayerMobs no longer bunny-hop back and forth at the end of a group",
+        "PlayerMobs on a train only greet players on the same train, so they don't walk off the side to say hello",
+        "PlayerMobs never try to leap off the end of the train when the next carriage group is far away"
+      ],
+      "pr": 294,
+      "date": "2026-12-04",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }

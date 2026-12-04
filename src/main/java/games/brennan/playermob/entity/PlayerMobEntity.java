@@ -40,6 +40,7 @@ import games.brennan.playermob.entity.goal.StayNearGoal;
 import games.brennan.playermob.entity.goal.EndCrystalCombatGoal;
 import games.brennan.playermob.entity.goal.TntCombatGoal;
 import games.brennan.playermob.entity.goal.ReachTargetGoal;
+import games.brennan.playermob.entity.goal.TrainMotionDiag;
 import games.brennan.playermob.entity.goal.TrainRecoveryGoal;
 import games.brennan.playermob.entity.goal.WeaponAwareAttackGoal;
 import games.brennan.playermob.player.PlayerLifeRecord;
@@ -596,6 +597,13 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * it rides again.
      */
     private int lastOnTrainTick = -100_000;
+
+    /** Train-motion diagnostics only ({@link TrainMotionDiag}, off by default): aboard last tick? */
+    private boolean diagWasConfined;
+    /** Train-motion diagnostics only: running goals on the last tick aboard. */
+    private String diagLastGoals = "";
+    /** Train-motion diagnostics only: the group under the mob on the last tick aboard. */
+    private games.brennan.playermob.compat.TrainEnvironment.GroupBox diagLastGroup;
 
     /**
      * True only while {@link TrainRecoveryGoal} is actively climbing this mob back
@@ -1630,6 +1638,9 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             // close-when-stuck half — an open door can block the perpendicular path.
             recoverFromStuckDoor();
         }
+        if (TrainMotionDiag.ENABLED) {
+            tickTrainMotionDiag();
+        }
 
         if (loadoutPulseTicks > 0) {
             loadoutPulseTicks--;
@@ -2021,6 +2032,30 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      */
     public void setCrossingGap(boolean crossingGap) {
         this.crossingGap = crossingGap;
+    }
+
+    /**
+     * Feeds {@link TrainMotionDiag}: logs the tick a mob leaves the train, with what it was doing
+     * on its last tick aboard, plus a per-minute sample for the falls-per-mob-minute rate.
+     */
+    private void tickTrainMotionDiag() {
+        boolean confined = TrainConfinement.isConfined(this);
+        if (confined) {
+            diagLastGoals = this.goalSelector.getAvailableGoals().stream()
+                .filter(net.minecraft.world.entity.ai.goal.WrappedGoal::isRunning)
+                .map(g -> g.getGoal().getClass().getSimpleName())
+                .collect(java.util.stream.Collectors.joining("+"));
+            var under = TrainConfinement.groupBoxUnder(this);
+            if (under != null) {
+                diagLastGroup = under;
+            }
+        } else if (diagWasConfined) {
+            TrainMotionDiag.fell(this, diagLastGoals, diagLastGroup);
+        }
+        diagWasConfined = confined;
+        if (this.tickCount % TrainMotionDiag.SAMPLE_INTERVAL_TICKS == 0) {
+            TrainMotionDiag.sample(this, confined);
+        }
     }
 
     /** True while actively leaping a Dungeon-Train group gap (see {@link #crossingGap}). */

@@ -1,5 +1,6 @@
 package games.brennan.playermob.entity.goal;
 
+import games.brennan.playermob.compat.TrainConfinement;
 import games.brennan.playermob.entity.DispositionResolver;
 import games.brennan.playermob.entity.PlayerMobEntity;
 import games.brennan.playermob.entity.Reaction;
@@ -98,6 +99,9 @@ public final class FriendlyGreetGoal extends Goal implements DescribableGoal {
         if (mob.getTarget() != null) return false;
         LivingEntity candidate = mob.nearestWhereReaction(Reaction.GREET, range);
         if (candidate == null) return false;
+        // On a train, greet only someone on the same train: walking toward a player beside the
+        // track took the mob straight off the side of the deck (live-train fall diagnostics).
+        if (!TrainConfinement.allowsTarget(mob, candidate)) return false;
         // Mid-visit at a trader, a villager is someone it's shopping with, not greeting — bowing
         // to one would cut the visit short. A player can still pull it away.
         if (mob.isTrading() && candidate instanceof AbstractVillager) return false;
@@ -112,6 +116,7 @@ public final class FriendlyGreetGoal extends Goal implements DescribableGoal {
             && friend.isAlive()
             && mob.getTarget() == null
             && mob.reactionToward(friend) == Reaction.GREET
+            && TrainConfinement.allowsTarget(mob, friend)
             && mob.distanceTo(friend) <= range + 6.0;
     }
 

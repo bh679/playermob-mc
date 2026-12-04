@@ -5,6 +5,7 @@ import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -134,5 +135,74 @@ class GapLeapTest {
         // Floor: without it a touching-carriage seam could produce a hop so slow the train's
         // carry dominates and the mob lands behind where it started.
         assertTrue(GapLeap.hopSpeed(0.0, GapLeap.HOP_UP) >= GapLeap.MIN_HOP_SPEED);
+    }
+    // ---- Edge-relative hop sizing ----------------------------------------------------
+    // The mob launches up to LAUNCH_EDGE_MAX short of its own edge, so the hop must cover the
+    // distance to the far group's near edge, not only the seam.
+
+    private static double travelFrom(double gap, double farEdge) {
+        double airTicks = 2.0 * GapLeap.HOP_UP / GapLeap.GRAVITY_PER_TICK;
+        return GapLeap.hopSpeed(gap, GapLeap.HOP_UP, farEdge) * airTicks;
+    }
+
+    @Test
+    void aLaunchAtTheEdgeLimitStillClearsTheFarEdge() {
+        // Furthest allowed launch: LAUNCH_EDGE_MAX back from our edge, across DT's widest seam.
+        double gap = 0.5;
+        double farEdge = GapLeap.LAUNCH_EDGE_MAX + gap;
+        assertTrue(travelFrom(gap, farEdge) >= farEdge + 1.0,
+                "launch " + farEdge + " from the far edge travelled " + travelFrom(gap, farEdge));
+    }
+
+    @Test
+    void unknownFarEdgeFallsBackToGapSizing() {
+        assertEquals(GapLeap.hopSpeed(0.4, GapLeap.HOP_UP),
+                GapLeap.hopSpeed(0.4, GapLeap.HOP_UP, TrainConfinement.UNKNOWN_GAP), EPS);
+    }
+
+    @Test
+    void aFarEdgeCloserThanTheGapNeverShrinksTheHop() {
+        // A jittery AABB can put the far edge nearer than the measured seam; size to the seam then.
+        assertEquals(GapLeap.hopSpeed(0.4, GapLeap.HOP_UP),
+                GapLeap.hopSpeed(0.4, GapLeap.HOP_UP, 0.1), EPS);
+    }
+
+    @Test
+    void wideGapsKeepTheSprintJumpWhateverTheEdgeDistance() {
+        // The flee escape and any wider spacing must stay bit-identical.
+        assertEquals(GapLeap.SPRINT_SPEED, GapLeap.hopSpeed(3.0, GapLeap.LAUNCH_UP, 0.5), 0.0);
+        assertEquals(GapLeap.SPRINT_SPEED,
+                GapLeap.hopSpeed(TrainConfinement.UNKNOWN_GAP, GapLeap.LAUNCH_UP, 0.5), 0.0);
+    }
+
+    @Test
+    void seamsAndUnknownGapsAreLeapableButTrainEndsAreNot() {
+        assertTrue(GapLeap.isLeapable(0.4));
+        assertTrue(GapLeap.isLeapable(GapLeap.MAX_LEAP_GAP));
+        assertTrue(GapLeap.isLeapable(TrainConfinement.UNKNOWN_GAP));
+        assertFalse(GapLeap.isLeapable(GapLeap.MAX_LEAP_GAP + 0.01));
+        assertFalse(GapLeap.isLeapable(187.4));
+    }
+
+    @Test
+    void atTheEdgeLaunchesEvenWhileAPartialPathIsStillRunning() {
+        // Live train with Sable Pathfinder: the partial path never reports done at the seam.
+        assertEquals(GapLeap.Step.LAUNCH, GapLeap.decide(0.5, true, false, true, false));
+        assertEquals(GapLeap.Step.LAUNCH, GapLeap.decide(-0.2, true, true, true, false));
+        assertEquals(GapLeap.Step.HOLD, GapLeap.decide(0.5, false, false, true, false));
+    }
+
+    @Test
+    void awayFromTheEdgeWalksThenClosesIn() {
+        assertEquals(GapLeap.Step.WALK, GapLeap.decide(12.0, true, false, true, false));
+        assertEquals(GapLeap.Step.CLOSE_IN, GapLeap.decide(12.0, true, false, false, true));
+        assertEquals(GapLeap.Step.HOLD, GapLeap.decide(12.0, true, true, true, false));
+        assertEquals(GapLeap.Step.CLOSE_IN, GapLeap.decide(12.0, true, true, false, true));
+    }
+
+    @Test
+    void offATrainLaunchesWhenNavigationIsDone() {
+        assertEquals(GapLeap.Step.LAUNCH, GapLeap.decide(TrainConfinement.UNKNOWN_GAP, true, false, false, true));
+        assertEquals(GapLeap.Step.WALK, GapLeap.decide(TrainConfinement.UNKNOWN_GAP, true, false, true, false));
     }
 }

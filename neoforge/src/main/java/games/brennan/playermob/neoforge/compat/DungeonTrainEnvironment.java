@@ -567,6 +567,49 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
     }
 
     @Override
+    public GroupBox groupBox(Entity self) {
+        return toGroupBox(carriageAt(self));
+    }
+
+    @Override
+    public GroupBox groupBoxUnder(Entity self) {
+        if (!(self.level() instanceof ServerLevel level)) {
+            return null;
+        }
+        double x = self.getX(), y = self.getY(), z = self.getZ();
+        for (Trains.Carriage c : Trains.allCarriages(level)) {
+            AABBdc bb = c.ship().worldAABB();
+            if (bb != null && x >= bb.minX() && x <= bb.maxX()
+                && y >= bb.minY() - RIDE_MARGIN && y <= bb.maxY() + RIDE_MARGIN
+                && z >= bb.minZ() - RIDE_MARGIN && z <= bb.maxZ() + RIDE_MARGIN) {
+                return toGroupBox(c);
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public GroupBox adjacentGroupBox(Entity self, int dir) {
+        if (!(self.level() instanceof ServerLevel level)) {
+            return null;
+        }
+        Trains.Carriage current = carriageAt(self);
+        return current == null ? null : toGroupBox(adjacentGroup(level, current, dir));
+    }
+
+    private static GroupBox toGroupBox(Trains.Carriage c) {
+        if (c == null) {
+            return null;
+        }
+        AABBdc bb = c.ship().worldAABB();
+        if (bb == null) {
+            return null;
+        }
+        return new GroupBox(c.provider().getPIdx(), c.provider().getGroupHighestPIdx(),
+            bb.minX(), bb.maxX(), bb.minY(), bb.minZ(), bb.maxZ());
+    }
+
+    @Override
     public void openBlockingDoor(Entity self) {
         if (!(self.level() instanceof ServerLevel level)) {
             return;

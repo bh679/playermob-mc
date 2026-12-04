@@ -76,14 +76,52 @@ final class GapLeap {
     static final double MIN_HOP_SPEED = 0.10;
     /** Vanilla gravity, for the airtime estimate. */
     static final double GRAVITY_PER_TICK = 0.08;
+    /** Launch only this close (blocks) to the own group's edge. A hop is sized to land
+     *  {@link #LANDING_MARGIN} past the far edge, and it reaches about
+     *  {@code SPRINT_SPEED * airtime} ~= 2.85 blocks, so a launch further back lands on the origin
+     *  group. Live-train diagnostics: launches 0.2-0.9 blocks out crossed, 4.7+ never did. */
+    static final double LAUNCH_EDGE_MAX = 1.0;
+    /** Where the mob walks to when navigation gave up short of the edge: this far inside it. */
+    static final double EDGE_INSET = 0.4;
+    /** Minimum ticks between path searches toward the own edge while closing in. */
+    static final int CLOSE_IN_REPATH_TICKS = 10;
+    /** Widest gap (blocks) worth leaping. The sprint jump reaches about 2.85 blocks, so a wider
+     *  gap is not a seam but the end of the loaded train (DT's rolling window can leave the next
+     *  group hundreds of blocks away); leaping it means falling off. Live train: a flee hop
+     *  launched over a 187-block gap. */
+    static final double MAX_LEAP_GAP = 2.5;
+
+    /** What an approaching mob should do this tick. See {@link #approach}. */
+    enum Approach {
+        /** Keep following navigation (it may lead straight across a tight seam). */
+        WALK,
+        /** Navigation is done short of the edge: walking straight to the edge instead. */
+        CLOSE_IN,
+        /** At the edge with navigation done: settle, then {@link #launch}. */
+        LAUNCH
+    }
+
     /** Grace before the grounded-landing check, so the launch tick isn't read as a landing. */
     private static final int MIN_AIRBORNE_TICKS = 3;
 
     private boolean launched = false;
+    /** Navigation to the far room gave up; now following a path to our own edge. */
+    private boolean closingIn = false;
+    private int closeInCooldown = 0;
     private boolean leftOrigin = false;
     private int flightTicks = 0;
     /** Sustained horizontal speed for the current hop, sized to the gap at {@link #launch}. */
     private double hopSpeed = SPRINT_SPEED;
+    /** Which goal owns this leap, for the train diagnostics only. */
+    private final String diagSource;
+
+    GapLeap() {
+        this("cross");
+    }
+
+    GapLeap(String diagSource) {
+        this.diagSource = diagSource;
+    }
     private Vec3 target;
 
     // Train carry tracking: the mob's world displacement per tick while riding == the
@@ -93,6 +131,11 @@ final class GapLeap {
     private double prevX, prevY, prevZ;
     private Vec3 measuredCarry = Vec3.ZERO;
     private Vec3 launchCarry = Vec3.ZERO;
+
+    /** True while closing in on the own edge by path (diagnostics). */
+    boolean isClosingIn() {
+        return closingIn;
+    }
 
     /** True once {@link #launch} has fired and before {@link #reset}. */
     boolean isLaunched() {
@@ -121,6 +164,79 @@ final class GapLeap {
     }
 
     /**
+     * Decide this approach tick. Navigation cannot path across the seam (without a cross-sub-level
+     * pathfinder), so its partial path can end anywhere on the origin group, even at the far end.
+     * Launching from there lands back on the origin. So the mob launches only within
+     * {@link #LAUNCH_EDGE_MAX} of its own edge, and when navigation stops short it walks straight
+     * to the edge first. Off a train (no group box) the old rule stands: launch once navigation
+     * is done.
+     *
+     * @param navDone navigation is done (and, where the caller tracks it, a search really ran)
+     * @param speed   move speed for the straight walk to the edge
+     */
+    Approach approach(PlayerMobEntity mob, int dir, boolean navDone, double speed) {
+        double edge = TrainConfinement.ownEdgeDistance(mob, dir);
+        Step step = decide(edge, mob.onGround(), closingIn, !mob.getNavigation().isDone(), navDone);
+        switch (step) {
+            case LAUNCH:
+                return Approach.LAUNCH;
+            case WALK:
+                return Approach.WALK;
+            case HOLD:
+                return Approach.CLOSE_IN;
+            default:
+                break;
+        }
+        // Navigation to the far room gave up short of the edge. Path to our own edge instead: the
+        // point is inside this group, so the path is complete, and it goes through the end door
+        // (the door reflex only opens doors on the mob's path; a straight walk rammed it shut).
+        if (--closeInCooldown <= 0) {
+            closeInCooldown = CLOSE_IN_REPATH_TICKS;
+            Vec3 edgePoint = TrainConfinement.ownEdgePoint(mob, dir, EDGE_INSET);
+            if (edgePoint != null) {
+                mob.getNavigation().moveTo(edgePoint.x, edgePoint.y, edgePoint.z, speed);
+            }
+        }
+        closingIn = true;
+        return Approach.CLOSE_IN;
+    }
+
+    /** One approach tick's decision; see {@link #decide}. */
+    enum Step { LAUNCH, WALK, HOLD, CLOSE_IN }
+
+    /**
+     * Pure core of {@link #approach}.
+     *
+     * <ul>
+     *   <li>Off a train (unknown edge): launch once navigation is done, as before.</li>
+     *   <li>At the edge ({@code edge <= LAUNCH_EDGE_MAX}): launch from the ground, otherwise hold.
+     *       This comes before any navigation check: with a cross-sub-level pathfinder the path
+     *       stays partial (never "done") at a seam it cannot cross, and a mob that waited for it
+     *       stood at the edge until another goal took over.</li>
+     *   <li>Already closing in and still pathing: hold. Not closing in and navigation still
+     *       going: walk on.</li>
+     *   <li>Otherwise navigation stopped short: start closing in on the edge.</li>
+     * </ul>
+     */
+    static Step decide(double edge, boolean onGround, boolean closingIn, boolean pathing, boolean navDone) {
+        if (edge == TrainConfinement.UNKNOWN_GAP) {
+            return navDone ? Step.LAUNCH : Step.WALK;
+        }
+        if (edge <= LAUNCH_EDGE_MAX) {
+            // Only from the ground: a hop launched mid-air (a step or a bump) flew long and
+            // drifted off the side of the pad in the live-train runs.
+            return onGround ? Step.LAUNCH : Step.HOLD;
+        }
+        if (closingIn && pathing) {
+            return Step.HOLD; // still following the path to our own edge
+        }
+        if (!closingIn && !navDone) {
+            return Step.WALK;
+        }
+        return Step.CLOSE_IN;
+    }
+
+    /**
      * Takeoff toward {@code target}: a sprint toward it plus the frozen train carry, with a jump
      * up. From here gravity does the arc (see {@link #tickFlight}) — a normal player sprint jump.
      * Marks the mob as crossing so the leap can't be preempted mid-air.
@@ -135,9 +251,16 @@ final class GapLeap {
         this.leftOrigin = false;
         this.flightTicks = 0;
         this.target = target;
-        this.launchCarry = measuredCarry; // freeze the train's carry velocity for the airborne phase
+        // Freeze the train's carry velocity for the airborne phase - but not for a tight seam. Live
+        // Dungeon Train flight data showed Sable keeps carrying an airborne rider with the train
+        // (every hop tick moved hop + 0.10 along X, the train's speed, in both directions), so the
+        // "carry" measured at the edge was only the mob's own walking speed. Adding it threw the
+        // hop 3-5 blocks deep or off the side of the pad. A wide or unknown gap keeps it unchanged.
+        this.launchCarry = isSmallGap(gapWidth) ? Vec3.ZERO : measuredCarry;
         double rise = hopRise(gapWidth);
-        this.hopSpeed = hopSpeed(gapWidth, rise);
+        int dir = target.x >= mob.getX() ? 1 : -1;
+        this.hopSpeed = hopSpeed(gapWidth, rise, TrainConfinement.farEdgeDistance(mob, dir));
+        TrainMotionDiag.launch(mob, diagSource, target, gapWidth, hopSpeed, rise, launchCarry);
         mob.setCrossingGap(true);
         mob.getNavigation().stop();
         Vec3 fwd = launchVelocity(mob.position(), target, hopSpeed, 0.0);
@@ -154,6 +277,7 @@ final class GapLeap {
      */
     boolean tickFlight(PlayerMobEntity mob) {
         flightTicks++;
+        TrainMotionDiag.flight(mob, launchCarry, hopSpeed);
 
         // Back on solid ground: the reliable landing signal for a small hop. Neither signal below
         // fires at a tight seam — the mob's AABB may never leave a carriage box (so leftOrigin
@@ -194,7 +318,17 @@ final class GapLeap {
     /** Clear all leap state so the owning goal can re-arm. Does not touch the mob's
      *  {@code crossingGap} flag — the owning goal clears that. */
     void reset() {
+        reset(null);
+    }
+
+    /** {@link #reset()}, also closing {@code mob}'s leap diagnostics if a leap was in flight. */
+    void reset(PlayerMobEntity mob) {
+        if (mob != null && launched) {
+            TrainMotionDiag.reset(mob);
+        }
         launched = false;
+        closingIn = false;
+        closeInCooldown = 0;
         leftOrigin = false;
         flightTicks = 0;
         target = null;
@@ -227,12 +361,32 @@ final class GapLeap {
      * that just covers the gap plus the landing margin.</p>
      */
     static double hopSpeed(double gapWidth, double vy) {
+        return hopSpeed(gapWidth, vy, TrainConfinement.UNKNOWN_GAP);
+    }
+
+    /**
+     * As {@link #hopSpeed(double, double)}, but when the distance to the far group's near edge is
+     * known the hop covers <em>that</em> plus {@link #LANDING_MARGIN}, not just the seam: the mob
+     * launches up to {@link #LAUNCH_EDGE_MAX} short of its own edge. A wide or unmeasurable gap
+     * still yields the full sprint speed unchanged.
+     */
+    static double hopSpeed(double gapWidth, double vy, double farEdgeDistance) {
         if (!isSmallGap(gapWidth)) {
             return SPRINT_SPEED;
         }
         double airTicks = 2.0 * vy / GRAVITY_PER_TICK;
-        double needed = gapWidth + LANDING_MARGIN;
+        double span = farEdgeDistance >= gapWidth ? farEdgeDistance : gapWidth;
+        double needed = span + LANDING_MARGIN;
         return Math.min(SPRINT_SPEED, Math.max(MIN_HOP_SPEED, needed / airTicks));
+    }
+
+    /**
+     * Whether a gap of {@code gapWidth} blocks can be leapt at all. An unmeasurable gap
+     * ({@link TrainConfinement#UNKNOWN_GAP}) keeps the old behaviour and is leapt; a measured gap
+     * wider than {@link #MAX_LEAP_GAP} is the end of the train, not a seam. Pure.
+     */
+    public static boolean isLeapable(double gapWidth) {
+        return gapWidth < 0.0 || gapWidth <= MAX_LEAP_GAP;
     }
 
     /** A gap small enough to step over: measurable (non-negative) and within the threshold. */
