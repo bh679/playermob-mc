@@ -60,7 +60,7 @@ public final class TrainMotionDiag {
     }
 
     /** Call at the very top of {@link GapLeap#launch}, before navigation is stopped. */
-    static void launch(PlayerMobEntity mob, Vec3 target, double gapWidth, double hopSpeed, double rise, Vec3 carry) {
+    static void launch(PlayerMobEntity mob, String source, Vec3 target, double gapWidth, double hopSpeed, double rise, Vec3 carry) {
         if (!ENABLED) {
             return;
         }
@@ -83,9 +83,9 @@ public final class TrainMotionDiag {
         }
         Path path = mob.getNavigation().getPath();
         String pathState = path == null ? "none" : path.canReach() ? "complete" : "partial";
-        LOGGER.info("[GapDiag] LAUNCH mob={} dir={} gap={} hopSpeed={} rise={} ownEdge={} farEdge={} pastFar={} "
+        LOGGER.info("[GapDiag] LAUNCH mob={} goal={} dir={} gap={} hopSpeed={} rise={} ownEdge={} farEdge={} pastFar={} "
                 + "zOff={} halfW={} len={} rooms={} carryX={} path={} onGround={}",
-            mob.getId(), dir, f(gapWidth), f(hopSpeed), f(rise), ownEdge, farEdge, pastFar,
+            mob.getId(), source, dir, f(gapWidth), f(hopSpeed), f(rise), ownEdge, farEdge, pastFar,
             zOff, halfW, len, rooms, f(carry.x), pathState, mob.onGround());
         LEAPS.put(mob, new Leap(own == null ? Integer.MIN_VALUE : own.lowPIdx(), dir, x));
         LAST_LAUNCH_TICK.put(mob, mob.tickCount);
@@ -158,6 +158,14 @@ public final class TrainMotionDiag {
                 + "onGround={} target={} confined={}",
             mob.getId(), dir, ticks, finished, closingIn, f(edge), pathState, mob.onGround(),
             mob.getTarget() != null, TrainConfinement.isConfined(mob));
+    }
+
+    /** Call when a goal refuses to leap because the next group is too far to reach. */
+    static void tooWide(PlayerMobEntity mob, String source, int dir, double gapWidth) {
+        if (ENABLED) {
+            LOGGER.info("[GapDiag] TOO_WIDE mob={} goal={} dir={} gap={} ownEdge={}", mob.getId(), source, dir,
+                f(gapWidth), f(TrainConfinement.ownEdgeDistance(mob, dir)));
+        }
     }
 
     /** Call when the flee escape begins or ends its gap leap ({@code event} is begin or end:reason). */

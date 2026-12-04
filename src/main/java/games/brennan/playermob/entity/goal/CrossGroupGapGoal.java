@@ -102,7 +102,11 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
             return false;
         }
         Vec3 next = TrainConfinement.nextGroupTarget(mob, dir);
-        if (next == null || !GapLeap.isLeapable(TrainConfinement.groupGapWidth(mob, dir))) {
+        double gap = next == null ? TrainConfinement.UNKNOWN_GAP : TrainConfinement.groupGapWidth(mob, dir);
+        if (next != null && !GapLeap.isLeapable(gap)) {
+            TrainMotionDiag.tooWide(mob, "cross", dir, gap);
+        }
+        if (next == null || !GapLeap.isLeapable(gap)) {
             // Genuine end of the train this way, or the next group is too far to reach (DT's
             // rolling window has not closed the gap yet): don't leap off the end.
             scanCooldown = BOUNDARY_COOLDOWN;

@@ -112,6 +112,16 @@ final class GapLeap {
     private int flightTicks = 0;
     /** Sustained horizontal speed for the current hop, sized to the gap at {@link #launch}. */
     private double hopSpeed = SPRINT_SPEED;
+    /** Which goal owns this leap, for the train diagnostics only. */
+    private final String diagSource;
+
+    GapLeap() {
+        this("cross");
+    }
+
+    GapLeap(String diagSource) {
+        this.diagSource = diagSource;
+    }
     private Vec3 target;
 
     // Train carry tracking: the mob's world displacement per tick while riding == the
@@ -218,7 +228,7 @@ final class GapLeap {
         double rise = hopRise(gapWidth);
         int dir = target.x >= mob.getX() ? 1 : -1;
         this.hopSpeed = hopSpeed(gapWidth, rise, TrainConfinement.farEdgeDistance(mob, dir));
-        TrainMotionDiag.launch(mob, target, gapWidth, hopSpeed, rise, launchCarry);
+        TrainMotionDiag.launch(mob, diagSource, target, gapWidth, hopSpeed, rise, launchCarry);
         mob.setCrossingGap(true);
         mob.getNavigation().stop();
         Vec3 fwd = launchVelocity(mob.position(), target, hopSpeed, 0.0);

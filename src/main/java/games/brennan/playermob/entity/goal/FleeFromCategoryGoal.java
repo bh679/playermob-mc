@@ -65,7 +65,7 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
     private final double detectRange;
     private final double walkSpeed;
     private final double sprintSpeed;
-    private final GapLeap leap = new GapLeap(); // shared cross-gap hop, used when cornered on a train
+    private final GapLeap leap = new GapLeap("flee"); // shared cross-gap hop, used when cornered on a train
 
     private Phase phase = Phase.FLEE;
     private LivingEntity threat;
@@ -217,8 +217,14 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
             // ...with a group on the far side to land on, close enough to reach (a wider gap is
             // the end of the loaded train: leaping it means falling off).
             Vec3 group = TrainConfinement.nextGroupTarget(mob, d);
-            if (group != null && GapLeap.isLeapable(TrainConfinement.groupGapWidth(mob, d))) {
+            if (group == null) {
+                continue;
+            }
+            double gap = TrainConfinement.groupGapWidth(mob, d);
+            if (GapLeap.isLeapable(gap)) {
                 candidates.add(new BoundaryLeap(d, group.x));
+            } else {
+                TrainMotionDiag.tooWide(mob, "flee", d, gap);
             }
         }
         BoundaryLeap chosen = chooseAwayLeap(mob.getX(), threat.getX(), candidates);
@@ -267,20 +273,16 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
         }
         leap.trackCarry(mob);
         mob.getLookControl().setLookAt(target.x, target.y, target.z);
-        // Launch only at the edge (GapLeap.approach): with no path, navigation is "done" on the
-        // first tick wherever the flee stopped, and a hop from there lands back on this group or
-        // off its side. When navigation stops short, walk straight to the edge first.
-        GapLeap.Approach step = leap.approach(mob, leapDir, mob.getNavigation().isDone(), sprintSpeed);
-        if (step == GapLeap.Approach.LAUNCH) {
-            if (++leapSettleTicks >= mob.reactTicks(ReactionChannel.MOVEMENT, LEAP_SETTLE_TICKS)) {
+        if (mob.getNavigation().isDone()) {
+            // As close to the gap as vanilla can walk (and the carry reading is clean) → hop, but
+            // only from the ground: a hop launched mid-air was seen to carry a mob off the side.
+            if (mob.onGround()
+                    && ++leapSettleTicks >= mob.reactTicks(ReactionChannel.MOVEMENT, LEAP_SETTLE_TICKS)) {
                 leap.launch(mob, target, TrainConfinement.groupGapWidth(mob, leapDir));
             }
             return;
         }
         leapSettleTicks = 0;
-        if (step == GapLeap.Approach.CLOSE_IN) {
-            return;
-        }
         if (--leapRepathCooldown <= 0) {
             leapRepathCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, LEAP_REPATH_INTERVAL);
             mob.getNavigation().moveTo(target.x, target.y, target.z, sprintSpeed);
