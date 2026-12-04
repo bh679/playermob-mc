@@ -5,6 +5,7 @@ import games.brennan.playermob.compat.TrainConfinement;
 import games.brennan.playermob.entity.PlayerMobEntity;
 import games.brennan.playermob.entity.ReactionChannel;
 import games.brennan.playermob.entity.goal.RepathBackoff.Outcome;
+import games.brennan.playermob.entity.goal.RepathBackoff.Progress;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.pathfinder.Path;
@@ -88,9 +89,8 @@ final class CarriageMover {
         }
         long now = mob.tickCount;
         Vec3 framePos = TrainConfinement.toBlockFrame(mob, mob.position());
-        boolean progressed = lastSearchFramePos != null
-            && framePos.distanceToSqr(lastSearchFramePos) >= PROGRESS_DIST_SQR;
-        if (!backoff.maySearch(now, wantsEarly, progressed)) {
+        Progress progress = progressSince(lastSearchFramePos, framePos);
+        if (!backoff.maySearch(now, wantsEarly, progress)) {
             return;
         }
         int base = mob.reactTicks(ReactionChannel.MOVEMENT, baseInterval);
@@ -116,8 +116,20 @@ final class CarriageMover {
         searchedThisRun = true;
         lastFrameBlock = frameBlock;
         lastSearchFramePos = framePos;
-        backoff.record(now, outcome, elapsed, base, progressed);
+        backoff.record(now, outcome, elapsed, base, progress);
         log(outcome, elapsed, path, target);
+    }
+
+    /**
+     * How far the mob got since its previous search, in the carriage frame. A mob with no
+     * previous search gets {@link Progress#FIRST}, so its first search is never treated as
+     * standing still.
+     */
+    static Progress progressSince(Vec3 lastSearchPos, Vec3 now) {
+        if (lastSearchPos == null) {
+            return Progress.FIRST;
+        }
+        return now.distanceToSqr(lastSearchPos) >= PROGRESS_DIST_SQR ? Progress.MOVED : Progress.STILL;
     }
 
     /** Mirrors {@code GroundPathNavigation.canUpdatePath}: on the ground, in liquid, or riding. */
