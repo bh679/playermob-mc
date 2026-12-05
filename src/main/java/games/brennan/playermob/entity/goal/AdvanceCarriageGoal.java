@@ -120,6 +120,7 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
 
     @Override
     public void start() {
+        TrainMotionDiag.marchStarted(mob, "advance");
         phaseTicks = 0;
         mob.setMarchingCarriages(true); // the door reflex may assume the train axis while we walk
         mover.beginRun();

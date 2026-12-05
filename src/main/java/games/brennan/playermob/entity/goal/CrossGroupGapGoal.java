@@ -134,6 +134,7 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
 
     @Override
     public void start() {
+        TrainMotionDiag.marchStarted(mob, "cross");
         phaseTicks = 0;
         settleTicks = 0;
         finished = false;

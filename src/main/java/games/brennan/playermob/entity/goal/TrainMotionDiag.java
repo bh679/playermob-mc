@@ -22,6 +22,8 @@ import java.util.WeakHashMap;
  *   <li>{@code [GapDiag] END}: the group under the mob at first ground contact. {@code crossed}
  *       means a different group from launch; {@code origin} the same; {@code seam} neither;
  *       {@code off} not on the train. This does not trust {@link GapLeap}'s own landing check.</li>
+ *   <li>{@code [GapDiag] RESUME}: ticks from a {@code crossed} landing until a march goal starts
+ *       again; the gap between them is time the mob stood idle on the new group.</li>
  *   <li>{@code [FallDiag]}: a mob that was on the train is no longer on it.</li>
  *   <li>{@code [TrainDiag] SAMPLE}: one line per mob per minute, for falls per mob-minute.</li>
  * </ul>
@@ -42,6 +44,8 @@ public final class TrainMotionDiag {
 
     private static final Map<PlayerMobEntity, Leap> LEAPS = new WeakHashMap<>();
     private static final Map<PlayerMobEntity, Integer> LAST_LAUNCH_TICK = new WeakHashMap<>();
+    /** Tick of the last {@code crossed} landing that no march goal has followed up yet. */
+    private static final Map<PlayerMobEntity, Integer> CROSSED_AT = new WeakHashMap<>();
 
     private TrainMotionDiag() {}
 
@@ -145,6 +149,22 @@ public final class TrainMotionDiag {
         }
         LOGGER.info("[GapDiag] END mob={} outcome={} how={} ticks={} dir={} into={}",
             mob.getId(), outcome, how, leap.ticks, leap.dir, into);
+        if ("crossed".equals(outcome)) {
+            CROSSED_AT.put(mob, mob.tickCount);
+        } else {
+            CROSSED_AT.remove(mob);
+        }
+    }
+
+    /** Call when a march goal ({@link AdvanceCarriageGoal} or {@link CrossGroupGapGoal}) starts. */
+    static void marchStarted(PlayerMobEntity mob, String goal) {
+        if (!ENABLED) {
+            return;
+        }
+        Integer crossedAt = CROSSED_AT.remove(mob);
+        if (crossedAt != null) {
+            LOGGER.info("[GapDiag] RESUME mob={} goal={} ticks={}", mob.getId(), goal, mob.tickCount - crossedAt);
+        }
     }
 
     /** Call when a gap approach ends without a leap: where the mob got to, and why it stopped. */
