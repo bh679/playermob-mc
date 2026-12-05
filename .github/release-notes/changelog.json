@@ -1642,6 +1642,19 @@
       "released": true,
       "released_in": "v0.142.0",
       "released_at": "2026-12-04T14:39:52Z"
+    },
+    {
+      "id": "resume-march-after-crossing",
+      "version": "0.143.0",
+      "type": "fix",
+      "title": "Player mobs keep marching after crossing a carriage gap",
+      "summary": "On a Dungeon Train, player mobs that hop across to the next carriage group now carry straight on exploring, instead of standing idle for a few seconds after they land.",
+      "highlights": [],
+      "pr": 297,
+      "date": "2026-12-05",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
