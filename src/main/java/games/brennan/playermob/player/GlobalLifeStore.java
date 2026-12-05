@@ -316,6 +316,23 @@ public final class GlobalLifeStore {
         return false;
     }
 
+    /**
+     * Forget death record {@code id} for good: no echo of that life is ever drawn from this log again.
+     * For an integrating mod that settled the life elsewhere (Dungeon Train's Duel Notes retire an echo
+     * from the shared pool, and the player's own log follows). Returns {@code false} when no record has
+     * that id (already forgotten, or the log was reset).
+     */
+    public boolean forget(long id) {
+        for (int i = 0; i < history.size(); i++) {
+            if (history.get(i).id() == id) {
+                history.remove(i);
+                save();
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static List<CompoundTag> copyAll(List<CompoundTag> tags) {
         if (tags.isEmpty()) {
             return List.of();

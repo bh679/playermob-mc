@@ -426,4 +426,18 @@ class GlobalLifeStoreTest {
         tag.put("Attributes", nested);
         return tag;
     }
+
+    @Test
+    void forgetDropsOnlyThatRecord() {
+        GlobalLifeStore store = new GlobalLifeStore();
+        store.append(uuid(1), "P1", 10, snap("a"));
+        store.append(uuid(1), "P1", 20, snap("b"));
+        long first = store.allRecords().get(0).id();
+        long second = store.allRecords().get(1).id();
+        assertTrue(store.forget(first));
+        assertEquals(1, store.size());
+        assertEquals(second, store.allRecords().get(0).id());
+        assertFalse(store.forget(first), "already forgotten");
+        assertTrue(store.recordsInBand(10).stream().noneMatch(r -> r.id() == first));
+    }
 }

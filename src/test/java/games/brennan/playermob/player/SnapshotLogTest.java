@@ -64,4 +64,21 @@ class SnapshotLogTest {
         assertThrows(IndexOutOfBoundsException.class, () -> log.get(1));
         assertThrows(IndexOutOfBoundsException.class, () -> log.set(1, "x"));
     }
+
+    @Test
+    void removeShiftsLaterElementsAndLeavesSnapshotsAlone() {
+        SnapshotLog<String> log = new SnapshotLog<>();
+        log.append("a");
+        log.append("b");
+        log.append("c");
+        List<String> snap = log.snapshot();
+        log.remove(1);
+        assertEquals(2, log.size());
+        assertEquals("a", log.get(0));
+        assertEquals("c", log.get(1));
+        assertEquals(List.of("a", "b", "c"), snap);
+        log.append("d");
+        assertEquals("d", log.get(2));
+        assertThrows(IndexOutOfBoundsException.class, () -> log.remove(3));
+    }
 }
