@@ -60,7 +60,9 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
 
     private final CarriageMover mover;
 
-    private int scanCooldown = 0;
+    private final ScanCooldown scanCooldown = new ScanCooldown();
+    /** Lowest room index of the group whose end armed the boundary cooldown, or {@code NO_CARRIAGE}. */
+    private int boundaryGroup = TrainConfinement.NO_CARRIAGE;
     private int phaseTicks = 0;
     private Vec3 target;
 
@@ -83,12 +85,12 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
 
     @Override
     public boolean canUse() {
-        if (scanCooldown > 0) {
-            scanCooldown--;
+        if (!scanCooldown.ready(mob.tickCount) && !leftBoundaryGroup()) {
             return false;
         }
+        boundaryGroup = TrainConfinement.NO_CARRIAGE;
         if (!TrainConfinement.isConfined(mob)) {
-            scanCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, EMPTY_SCAN_COOLDOWN);
+            scanCooldown.arm(mob.tickCount, mob.reactTicks(ReactionChannel.MOVEMENT, EMPTY_SCAN_COOLDOWN));
             return false;
         }
         if (mob.getTarget() != null) {
@@ -96,16 +98,31 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
         }
         int dir = mob.effectiveTrainMarchDir();
         if (dir == 0) {
-            scanCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, EMPTY_SCAN_COOLDOWN); // not latched yet, or a loved player shares our carriage (idle with them)
+            scanCooldown.arm(mob.tickCount, mob.reactTicks(ReactionChannel.MOVEMENT, EMPTY_SCAN_COOLDOWN)); // not latched yet, or a loved player shares our carriage (idle with them)
             return false;
         }
         Vec3 next = TrainConfinement.nextCarriageTarget(mob, dir);
         if (next == null) {
-            scanCooldown = BOUNDARY_COOLDOWN; // group boundary (behaviour #2) or unresolved
+            scanCooldown.arm(mob.tickCount, BOUNDARY_COOLDOWN); // group boundary (behaviour #2) or unresolved
+            var group = TrainConfinement.groupBox(mob);
+            boundaryGroup = group == null ? TrainConfinement.NO_CARRIAGE : group.lowPIdx();
             return false;
         }
         target = next;
         return true;
+    }
+
+    /**
+     * True once the mob stands on a different group from the one whose end armed the boundary
+     * cooldown: {@link CrossGroupGapGoal} has carried it over, and there are rooms ahead again, so
+     * march on at once rather than wait out a cooldown meant for the old group's end.
+     */
+    private boolean leftBoundaryGroup() {
+        if (boundaryGroup == TrainConfinement.NO_CARRIAGE) {
+            return false;
+        }
+        var group = TrainConfinement.groupBox(mob);
+        return group != null && group.lowPIdx() != boundaryGroup;
     }
 
     @Override
@@ -120,6 +137,7 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
 
     @Override
     public void start() {
+        TrainMotionDiag.marchStarted(mob, "advance");
         phaseTicks = 0;
         mob.setMarchingCarriages(true); // the door reflex may assume the train axis while we walk
         mover.beginRun();
@@ -132,7 +150,7 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
         mob.setMarchingCarriages(false);
         target = null;
         phaseTicks = 0;
-        scanCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, POST_VISIT_COOLDOWN);
+        scanCooldown.arm(mob.tickCount, mob.reactTicks(ReactionChannel.MOVEMENT, POST_VISIT_COOLDOWN));
     }
 
     @Override
