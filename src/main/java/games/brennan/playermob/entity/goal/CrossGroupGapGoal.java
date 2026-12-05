@@ -49,7 +49,7 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
     private final double moveSpeed;
     private final GapLeap leap = new GapLeap();
 
-    private int scanCooldown = 0;
+    private final ScanCooldown scanCooldown = new ScanCooldown();
     private int phaseTicks = 0;
     private int settleTicks = 0;
     /** Set when this run is over (landed, walked across, or lost the far group). The goal selector
@@ -80,12 +80,11 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
 
     @Override
     public boolean canUse() {
-        if (scanCooldown > 0) {
-            scanCooldown--;
+        if (!scanCooldown.ready(mob.tickCount)) {
             return false;
         }
         if (!TrainConfinement.isConfined(mob)) {
-            scanCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, EMPTY_SCAN_COOLDOWN);
+            scanCooldown.arm(mob.tickCount, mob.reactTicks(ReactionChannel.MOVEMENT, EMPTY_SCAN_COOLDOWN));
             return false;
         }
         if (mob.getTarget() != null) {
@@ -93,12 +92,12 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
         }
         int dir = mob.effectiveTrainMarchDir();
         if (dir == 0) {
-            scanCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, EMPTY_SCAN_COOLDOWN); // not latched yet, or a loved player shares our carriage (idle with them)
+            scanCooldown.arm(mob.tickCount, mob.reactTicks(ReactionChannel.MOVEMENT, EMPTY_SCAN_COOLDOWN)); // not latched yet, or a loved player shares our carriage (idle with them)
             return false;
         }
         if (TrainConfinement.nextCarriageTarget(mob, dir) != null) {
             // Still rooms to explore within this group — that's AdvanceCarriageGoal's job.
-            scanCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, EMPTY_SCAN_COOLDOWN);
+            scanCooldown.arm(mob.tickCount, mob.reactTicks(ReactionChannel.MOVEMENT, EMPTY_SCAN_COOLDOWN));
             return false;
         }
         Vec3 next = TrainConfinement.nextGroupTarget(mob, dir);
@@ -109,7 +108,7 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
         if (next == null || !GapLeap.isLeapable(gap)) {
             // Genuine end of the train this way, or the next group is too far to reach (DT's
             // rolling window has not closed the gap yet): don't leap off the end.
-            scanCooldown = BOUNDARY_COOLDOWN;
+            scanCooldown.arm(mob.tickCount, BOUNDARY_COOLDOWN);
             return false;
         }
         target = next;
@@ -161,7 +160,7 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
         settleTicks = 0;
         finished = false;
         originGroup = TrainConfinement.NO_CARRIAGE;
-        scanCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, POST_VISIT_COOLDOWN);
+        scanCooldown.arm(mob.tickCount, mob.reactTicks(ReactionChannel.MOVEMENT, POST_VISIT_COOLDOWN));
     }
 
     @Override
