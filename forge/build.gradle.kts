@@ -1,5 +1,7 @@
 @file:Suppress("UnstableApiUsage")
 
+import java.util.jar.JarFile
+
 plugins {
     id("dev.architectury.loom")
     id("architectury-plugin")
@@ -25,6 +27,8 @@ val forgeLoaderRange = when (mc) {
     "1.20.1" -> "[47,)"
     else     -> "[51,)"
 }
+
+val MIXIN_CONFIG = "playermob.mixins.json"
 
 version = "${common.mod.version}+$mc"
 base {
@@ -81,6 +85,11 @@ dependencies {
 loom {
     forge {
         convertAccessWideners = true
+        // Forge (47 for 1.20.1, 52 for 1.21.1) only loads mixin configs listed in the jar
+        // manifest's `MixinConfigs` attribute — it ignores the `[[mixins]]` mods.toml block
+        // that NeoForge reads. Without this every PlayerMob mixin (natural spawning included)
+        // is silently inactive on Forge. Loom writes the manifest entry + dev run args.
+        mixinConfig(MIXIN_CONFIG)
     }
     runConfigs.all {
         isIdeConfigGenerated = true
@@ -108,6 +117,15 @@ tasks.remapJar {
     input = tasks.shadowJar.get().archiveFile
     archiveClassifier = null
     dependsOn(tasks.shadowJar)
+    // Guard: a Forge jar whose manifest doesn't register the mixin config loads with every
+    // mixin off and no error — fail the build instead of shipping that again.
+    doLast {
+        val jar = archiveFile.get().asFile
+        val configs = JarFile(jar).use { it.manifest?.mainAttributes?.getValue("MixinConfigs") }
+        if (configs == null || MIXIN_CONFIG !in configs.split(",").map { it.trim() }) {
+            throw GradleException("${jar.name}: manifest MixinConfigs is '$configs' — missing $MIXIN_CONFIG")
+        }
+    }
 }
 
 tasks.jar {
