@@ -132,7 +132,11 @@ Any change touching entity registration, the goal selector, the renderer, the sp
 egg, or the shared Mixin MUST be verified on **Fabric AND NeoForge dev clients**.
 Forge gets a production-jar smoke test (drop the built jar into a real Forge 1.21.1
 install, load the mod, `/summon`, confirm rendering and combat). Document the parity
-outcome in the Gate 2 report.
+outcome in the Gate 2 report. The Forge smoke test must also prove mixins load: the log
+lists `playermob.mixins.json` and a natural spawn (`naturalSpawnEnabled=true`, chance 1)
+produces a PlayerMob. Summon + combat alone don't touch any mixin, which is how Forge shipped
+with every mixin inactive until v0.143.1. Forge registers mixins only via the jar manifest
+(`MixinConfigs`, set by `loom.forge.mixinConfig`), never via `[[mixins]]` in `mods.toml`.
 
 If a change is loader-local (touches only `fabric/`, only `forge/`, or only `neoforge/` files
 with no `common/` impact), say so explicitly and only test that loader — but call it out so

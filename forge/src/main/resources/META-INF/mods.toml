@@ -11,8 +11,8 @@ authors="${mod_authors}"
 description='''${mod_description}'''
 displayURL="https://github.com/bh679/playermob-mc"
 
-[[mixins]]
-config="playermob.mixins.json"
+# Mixins are registered via the jar manifest (MixinConfigs), not a [[mixins]] block —
+# Forge ignores that block. See forge/build.gradle.kts `mixinConfig`.
 
 [[dependencies.playermob]]
     modId="forge"

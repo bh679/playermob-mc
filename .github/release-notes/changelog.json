@@ -1655,6 +1655,23 @@
       "released": true,
       "released_in": "v0.143.0",
       "released_at": "2026-12-05T01:31:17Z"
+    },
+    {
+      "id": "forge-natural-spawning-mixins",
+      "version": "0.144.0",
+      "type": "fix",
+      "title": "Natural spawning now works on Forge",
+      "summary": "On Forge (1.20.1 and 1.21.1), PlayerMobs never spawned naturally, however the config or /playermob naturalspawn was set. Forge wasn't loading any of PlayerMob's game hooks. They now load, so natural spawning works on Forge like it does on Fabric and NeoForge, along with several other behaviours that were silently missing on Forge.",
+      "highlights": [
+        "Forge 1.20.1 / 1.21.1: PlayerMobs now spawn alongside wild mobs, herds, villagers and spawners when natural spawning is on",
+        "Also fixed on Forge: raiders targeting PlayerMobs, taming and feeding hooks, PlayerMob reactions, villager shopping and trading, and village worldgen companions",
+        "Forge 1.20.1 only: pets tamed by a PlayerMob still don't follow it as their owner (an older Mixin version in that Forge release); everything else works"
+      ],
+      "pr": 299,
+      "date": "2026-12-06",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
