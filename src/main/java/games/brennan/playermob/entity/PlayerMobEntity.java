@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import games.brennan.playermob.PlayerMobConfig;
 import org.slf4j.Logger;
 import games.brennan.playermob.PlayerMobRegistry;
+import games.brennan.playermob.compat.PlayerMobItemReleaseHooks;
 import games.brennan.playermob.compat.PlayerMobPickupHooks;
 import games.brennan.playermob.compat.PlayerMobSocialHooks;
 import games.brennan.playermob.compat.PlayerMobSpawnHooks;
@@ -3095,12 +3096,67 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     }
 
     /**
+     * Ask {@link PlayerMobItemReleaseHooks} whether {@code stack} may hit the floor — as a death drop
+     * while this mob is dying, else as a living drop. False means the gate has dealt with it: a living
+     * mob puts it back in its pack (destroyed only if the pack has no room), a dying one lets it go with
+     * it, and a {@code HANDED_OFF} stack now belongs to the consumer.
+     */
+    private boolean releaseOnDrop(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || level().isClientSide()) {
+            return true;
+        }
+        boolean dying = isDeadOrDying();
+        PlayerMobItemReleaseHooks.Decision decision = PlayerMobItemReleaseHooks.decide(this, stack,
+            dying ? PlayerMobItemReleaseHooks.Exit.DEATH : PlayerMobItemReleaseHooks.Exit.DROP);
+        if (decision == PlayerMobItemReleaseHooks.Decision.ALLOW) {
+            return true;
+        }
+        if (decision == PlayerMobItemReleaseHooks.Decision.KEEP && !dying) {
+            EquipmentEvaluator.addToContainer(this.inventory, stack);   // no room ⇒ it is gone
+        }
+        return false;
+    }
+
+    /**
+     * Before vanilla drops the equipment at death, take out every piece the release gate holds back:
+     * {@code KEEP} at death destroys it with the mob, {@code HANDED_OFF} gives it to the consumer.
+     */
+    private void holdBackEquipmentAtDeath() {
+        if (level().isClientSide()) {
+            return;
+        }
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            ItemStack worn = getItemBySlot(slot);
+            if (!worn.isEmpty() && PlayerMobItemReleaseHooks.decide(this, worn,
+                    PlayerMobItemReleaseHooks.Exit.DEATH) != PlayerMobItemReleaseHooks.Decision.ALLOW) {
+                setItemSlot(slot, ItemStack.EMPTY);
+            }
+        }
+    }
+
+    /**
+     * True when {@code gift} may be given away; otherwise it goes straight back into the pack (it came
+     * out of it) and the caller looks for another gift.
+     */
+    private boolean releaseAsGift(ItemStack gift) {
+        if (gift.isEmpty() || level().isClientSide()
+                || PlayerMobItemReleaseHooks.mayLeave(this, gift, PlayerMobItemReleaseHooks.Exit.GIFT)) {
+            return true;
+        }
+        EquipmentEvaluator.addToContainer(this.inventory, gift);
+        return false;
+    }
+
+    /**
      * Drop {@code stack} into the world at this mob's feet. MC 26.x added a leading
      * {@code ServerLevel} argument to {@code Entity.spawnAtLocation}; every call here runs
      * server-side (drops, swaps, death loot), so {@code level()} is a {@code ServerLevel}.
      * No-op for an empty stack, matching vanilla {@code spawnAtLocation}.
      */
     public void dropAtLocation(ItemStack stack) {
+        if (!releaseOnDrop(stack)) {
+            return;
+        }
         //? if >=26 {
         /*if (level() instanceof ServerLevel server) {
             spawnAtLocation(server, stack);
@@ -3262,7 +3318,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         boolean playerShaped = recipient instanceof Player || recipient instanceof PlayerMobEntity;
         if (playerShaped) {
             ItemStack totem = takeTotem(GiftPolicy.totemsKept(feeling));
-            if (!totem.isEmpty()) {
+            if (!totem.isEmpty() && releaseAsGift(totem)) {
                 return totem;
             }
         }
@@ -3273,7 +3329,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
                 case SPARE -> takeSpareGear();
                 case SURPLUS -> takeSurplus();
             };
-            if (!gift.isEmpty()) {
+            if (!gift.isEmpty() && releaseAsGift(gift)) {
                 return gift;
             }
         }
@@ -3510,6 +3566,9 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
 
     /** Toss {@code gift} arcing toward {@code target} from eye height, like a player's Q-drop. */
     public void tossGift(LivingEntity target, ItemStack gift) {
+        if (!releaseAsGift(gift)) {
+            return;   // the release gate holds it back: it stays in the pack, nothing is thrown
+        }
         double fromX = getX();
         double fromY = getEyeY() - 0.1;
         double fromZ = getZ();
@@ -3910,7 +3969,10 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
 
         EquipmentSlot slot = getEquipmentSlotForItem(candidate);
         ItemStack current = getItemBySlot(slot);
-        if (EquipmentEvaluator.shouldReplace(candidate, current)) {
+        // The replaced piece would go into the chest: a piece the release gate holds back is never swapped out.
+        if (EquipmentEvaluator.shouldReplace(candidate, current)
+                && (current.isEmpty() || PlayerMobItemReleaseHooks.mayLeave(this, current,
+                    PlayerMobItemReleaseHooks.Exit.DROP))) {
             setItemSlot(slot, candidate.copy());
             source.setItem(slotIdx, ItemStack.EMPTY);
             source.setChanged();
@@ -5017,10 +5079,12 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     //? if >=1.21.1 {
     @Override
     protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {
+        holdBackEquipmentAtDeath();
         super.dropCustomDeathLoot(level, source, recentlyHit);
     //?} else {
     /*@Override
     protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {
+        holdBackEquipmentAtDeath();
         super.dropCustomDeathLoot(source, looting, recentlyHit);
     *///?}
         for (int i = 0; i < this.inventory.getContainerSize(); i++) {

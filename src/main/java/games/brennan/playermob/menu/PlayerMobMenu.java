@@ -4,6 +4,7 @@ package games.brennan.playermob.menu;
 import com.mojang.datafixers.util.Pair;
 //?}
 import games.brennan.playermob.PlayerMobRegistry;
+import games.brennan.playermob.compat.PlayerMobItemReleaseHooks;
 import games.brennan.playermob.entity.LinkEditButtons;
 import games.brennan.playermob.entity.PlayerMobEntity;
 import games.brennan.playermob.entity.RelationPickerButtons;
@@ -224,6 +225,11 @@ public class PlayerMobMenu extends AbstractContainerMenu {
             public Identifier getNoItemIcon() {
                 return emptyIcon == null ? super.getNoItemIcon() : emptyIcon;
             }
+
+            @Override
+            public boolean mayPickup(Player player) {
+                return releasable(getItem()) && super.mayPickup(player);
+            }
         });
     }
     *///?} else {
@@ -238,6 +244,11 @@ public class PlayerMobMenu extends AbstractContainerMenu {
                     ? super.getNoItemIcon()
                     : Pair.of(InventoryMenu.BLOCK_ATLAS, emptyIcon);
             }
+
+            @Override
+            public boolean mayPickup(Player player) {
+                return releasable(getItem()) && super.mayPickup(player);
+            }
         });
     }
     //?}
@@ -247,8 +258,22 @@ public class PlayerMobMenu extends AbstractContainerMenu {
         for (int i = 0; i < BACKPACK_COUNT; i++) {
             int col = i % 4;
             int row = i / 4;
-            addSlot(new Slot(backpack, i, 62 + col * 18, 18 + row * 18));
+            addSlot(new Slot(backpack, i, 62 + col * 18, 18 + row * 18) {
+                @Override
+                public boolean mayPickup(Player player) {
+                    return releasable(getItem()) && super.mayPickup(player);
+                }
+            });
         }
+    }
+
+    /**
+     * True when {@code stack} may be taken out of the mob's equipment or backpack — asks
+     * {@link PlayerMobItemReleaseHooks} ({@code MENU} exit). Always true on a client fallback with no
+     * bound mob; the server's answer is the one that counts.
+     */
+    private boolean releasable(ItemStack stack) {
+        return mob == null || PlayerMobItemReleaseHooks.mayLeave(mob, stack, PlayerMobItemReleaseHooks.Exit.MENU);
     }
 
     private void addPlayerInventory(Inventory inv) {
