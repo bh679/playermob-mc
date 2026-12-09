@@ -163,9 +163,12 @@ public final class VillagerTrading {
      * {@code satisfiedBy}, so the price is what a player would pay right now.
      */
     static Payment payment(SimpleContainer pack, MerchantOffer offer, boolean mayUseMoney, boolean ownsRanged) {
-        Predicate<ItemStack> usable = stack -> ShoppingPolicy.emeraldValue(stack) > 0
-            ? mayUseMoney
-            : isJunk(pack, stack, offer, ownsRanged);
+        // Never pay with something the release gate holds back (it would leave the mob for good).
+        Predicate<ItemStack> usable = stack -> games.brennan.playermob.compat.PlayerMobItemReleaseHooks
+                .mayLeave(null, stack, games.brennan.playermob.compat.PlayerMobItemReleaseHooks.Exit.TRADE)
+            && (ShoppingPolicy.emeraldValue(stack) > 0
+                ? mayUseMoney
+                : isJunk(pack, stack, offer, ownsRanged));
         boolean needsB = !offer.getCostB().isEmpty();
         for (int i = 0; i < pack.getContainerSize(); i++) {
             ItemStack a = merged(pack, pack.getItem(i), usable);
