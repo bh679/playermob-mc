@@ -1672,6 +1672,18 @@
       "released": true,
       "released_in": "v0.144.0",
       "released_at": "2026-12-06T02:46:25Z"
+    },
+    {
+      "id": "addon-item-support",
+      "version": "0.145.0",
+      "type": "feat",
+      "title": "Add-on support",
+      "summary": "Add-ons get a little more say over what Player Mobs carry.",
+      "highlights": [],
+      "date": "2026-12-09",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
