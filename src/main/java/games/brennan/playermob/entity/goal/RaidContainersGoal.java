@@ -140,7 +140,8 @@ public final class RaidContainersGoal extends Goal implements DescribableGoal {
                 && mob.isAlive()
                 && !mob.isDeadOrDying()
                 && mob.getTarget() == null
-                && TrainConfinement.allowsTarget(mob, targetPos);
+                && TrainConfinement.allowsTarget(mob, targetPos)
+                && games.brennan.playermob.compat.PlayerMobContainerHooks.mayRaid(mob, targetPos);
     }
 
     @Override
@@ -310,6 +311,7 @@ public final class RaidContainersGoal extends Goal implements DescribableGoal {
                     if (!isLootableContainer(be)) continue;
                     if (mob.isBlockExplored(cursor, now)) continue;
                     if (!TrainConfinement.allowsTarget(mob, cursor)) continue;
+                    if (!games.brennan.playermob.compat.PlayerMobContainerHooks.mayRaid(mob, cursor)) continue;
                     double distSq = mobPos.distSqr(cursor);
                     if (distSq >= closestDistSq) continue;
                     BlockPos candidate = cursor.immutable();
