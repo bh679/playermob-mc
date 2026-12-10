@@ -39,6 +39,12 @@ class PlayerMobContainerHooksTest {
     }
 
     @Test
+    void breakingWithoutALevelIsAllowed() {
+        PlayerMobContainerHooks.installVeto((mob, pos) -> true);
+        assertTrue(PlayerMobContainerHooks.mayBreak(null, null, BlockPos.ZERO));
+    }
+
+    @Test
     void installingNullRestoresDefault() {
         PlayerMobContainerHooks.installVeto((mob, pos) -> true);
         PlayerMobContainerHooks.installVeto(null);
