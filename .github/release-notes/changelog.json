@@ -1687,7 +1687,7 @@
     },
     {
       "id": "container-veto-seam",
-      "version": "0.145.0",
+      "version": "0.146.0",
       "type": "feat",
       "title": "Add-on support: chests mobs leave alone",
       "summary": "Mods built on Interactive Player Mobs can now mark chests, barrels and shulker boxes that player mobs must leave alone. Mobs won't loot them and won't break them.",
