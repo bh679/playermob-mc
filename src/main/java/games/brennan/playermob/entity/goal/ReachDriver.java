@@ -198,6 +198,10 @@ final class ReachDriver {
      * backpack. Call every tick while standing in reach; returns {@code true} on the tick it breaks.
      */
     boolean mine(ServerLevel level, BlockPos pos) {
+        if (!games.brennan.playermob.compat.PlayerMobContainerHooks.mayBreak(mob, level, pos)) {
+            clearBreak();
+            return false;   // a container an add-on keeps it out of: never broken
+        }
         holdStill();
         lookAtCell(pos);
         BlockState state = level.getBlockState(pos);

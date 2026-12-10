@@ -59,6 +59,7 @@ public final class MiningMath {
      * Returns whether a block was broken.
      */
     public static boolean breakLikePlayer(ServerLevel level, BlockPos pos, Mob mob) {
+        if (!games.brennan.playermob.compat.PlayerMobContainerHooks.mayBreak(mob, level, pos)) return false;
         BlockState state = level.getBlockState(pos);
         BlockEntity blockEntity = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
         ItemStack tool = mob.getMainHandItem();

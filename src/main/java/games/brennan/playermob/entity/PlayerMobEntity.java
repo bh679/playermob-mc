@@ -3665,7 +3665,8 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
                     cursor.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
                     BlockEntity be = level().getBlockEntity(cursor);
                     if ((be instanceof ChestBlockEntity || be instanceof BarrelBlockEntity)
-                            && !isBlockExplored(cursor, now)) {
+                            && !isBlockExplored(cursor, now)
+                            && games.brennan.playermob.compat.PlayerMobContainerHooks.mayRaid(this, cursor)) {
                         return true;
                     }
                 }

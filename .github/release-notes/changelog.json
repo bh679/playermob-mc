@@ -1684,6 +1684,19 @@
       "released": true,
       "released_in": "v0.145.0",
       "released_at": "2026-12-09T02:44:52Z"
+    },
+    {
+      "id": "container-veto-seam",
+      "version": "0.146.0",
+      "type": "feat",
+      "title": "Add-on support: chests mobs leave alone",
+      "summary": "Mods built on Interactive Player Mobs can now mark chests, barrels and shulker boxes that player mobs must leave alone. Mobs won't loot them and won't break them.",
+      "highlights": [],
+      "pr": 302,
+      "date": "2026-12-10",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
