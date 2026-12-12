@@ -45,7 +45,12 @@ if (obfuscated) {
 }
 
 repositories {
-    mavenCentral()
+    // Intermediary mappings only live on maven.fabricmc.net. Without this filter Gradle asks
+    // Maven Central for them first, and Central's rate limit (HTTP 429) on shared CI runners
+    // then fails the whole build instead of falling through to the Fabric maven.
+    mavenCentral {
+        content { excludeModule("net.fabricmc", "intermediary") }
+    }
     maven("https://maven.neoforged.net/releases/")
 }
 

@@ -87,7 +87,12 @@ configurations {
 }
 
 repositories {
-    mavenCentral()
+    // Intermediary mappings only live on maven.fabricmc.net. Without this filter Gradle asks
+    // Maven Central for them first, and Central's rate limit (HTTP 429) on shared CI runners
+    // then fails the whole build instead of falling through to the Fabric maven.
+    mavenCentral {
+        content { excludeModule("net.fabricmc", "intermediary") }
+    }
     // Source for the opt-in compat-test stacks (Better Combat via `-PbmcCompatTest`, MusketMod via
     // `-PmusketCompatTest`). Only consulted when one of those flags is set.
     if (project.hasProperty("bmcCompatTest") || project.hasProperty("musketCompatTest")) {
