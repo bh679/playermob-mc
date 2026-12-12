@@ -1725,9 +1725,9 @@
       "highlights": [],
       "pr": 304,
       "date": "2026-12-12",
-      "released": false,
-      "released_in": null,
-      "released_at": null
+      "released": true,
+      "released_in": "v0.148.0",
+      "released_at": "2026-12-12T13:33:12Z"
     }
   ]
 }
