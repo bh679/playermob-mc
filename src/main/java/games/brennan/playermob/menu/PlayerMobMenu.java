@@ -1,6 +1,6 @@
 package games.brennan.playermob.menu;
 
-//? if <26 {
+//? if <1.21.11 {
 import com.mojang.datafixers.util.Pair;
 //?}
 import games.brennan.playermob.PlayerMobRegistry;
@@ -8,7 +8,7 @@ import games.brennan.playermob.compat.PlayerMobItemReleaseHooks;
 import games.brennan.playermob.entity.LinkEditButtons;
 import games.brennan.playermob.entity.PlayerMobEntity;
 import games.brennan.playermob.entity.RelationPickerButtons;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.resources.Identifier;
 *///?} else {
 import net.minecraft.resources.ResourceLocation;
@@ -216,7 +216,7 @@ public class PlayerMobMenu extends AbstractContainerMenu {
         addEquipmentSlot(5, 30, 18, null);                                     // main-hand
     }
 
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private void addEquipmentSlot(int index, int x, int y, Identifier emptyIcon) {
         // 26.x: Slot.getNoItemIcon() returns a single sprite Identifier (the atlas is implicit);
         // InventoryMenu.EMPTY_ARMOR_SLOT_* are already Identifiers, and BLOCK_ATLAS is gone.

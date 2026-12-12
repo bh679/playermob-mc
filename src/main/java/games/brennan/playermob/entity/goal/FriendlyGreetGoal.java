@@ -6,7 +6,7 @@ import games.brennan.playermob.entity.PlayerMobEntity;
 import games.brennan.playermob.entity.Reaction;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.npc.villager.AbstractVillager;
 *///?} else {
 import net.minecraft.world.entity.npc.AbstractVillager;

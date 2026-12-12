@@ -4,7 +4,7 @@ import com.mojang.logging.LogUtils;
 import games.brennan.playermob.entity.ShoppingPolicy;
 import games.brennan.playermob.entity.VillagerTrading;
 import net.minecraft.server.level.ServerPlayer;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.npc.villager.AbstractVillager;
 *///?} else {
 import net.minecraft.world.entity.npc.AbstractVillager;

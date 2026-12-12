@@ -11,7 +11,12 @@ with full human oversight at each stage.
 ## Project Overview
 
 - **Project:** PlayerMob — a custom mob that looks like a player and acts like a pillager. Weapon-aware ranged/melee AI; designed for per-mob stance profiles (extensible from v1).
-- **Mod Loader:** Architectury Loom 1.13-SNAPSHOT targeting **Fabric** (`0.16.5`), **Forge** (`1.21.1-52.1.14`), **NeoForge** (`21.1.228`) — all on MC 1.21.1, Java 21
+- **Build:** Stonecutter multi-version + Architectury Loom 1.17-SNAPSHOT. Targets (see `settings.gradle.kts`):
+  - **1.20.1:** Fabric, Forge (Java 17)
+  - **1.21.1:** Fabric, Forge, NeoForge (Java 21). This is the `vcsVersion`, i.e. the state committed to git.
+  - **1.21.11:** Fabric only (Java 21)
+  - **26.2:** Fabric, NeoForge (Java 25)
+  - Per-version dependency pins live in each loader's `build.gradle.kts` `when (mc)` maps.
 - **Key Dependency:** Architectury API (loader abstraction).
 - **Gradle layout:** Architectury subprojects — `common/`, `fabric/`, `forge/`, `neoforge/`. See `build.gradle` + `settings.gradle`.
 - **Repo:** `bh679/playermob-mc`
@@ -58,7 +63,9 @@ Those gate playbooks reference further playbooks as needed.
 Before writing any code:
 1. Enter plan mode (`EnterPlanMode`)
 2. Explore the codebase — read relevant files, understand existing patterns (`common/src/main/java/games/brennan/playermob/...`, `fabric/`, `forge/`, `neoforge/`, `build.gradle`, `gradle.properties`)
-   - Current stack baseline: MC 1.21.1, Architectury Loom 1.13-SNAPSHOT, Java 21, `mod_version` in `gradle.properties`. Fabric/Forge/NeoForge versions are pinned in `gradle.properties` too.
+   - Current stack baseline: see Project Overview. `mod_version` is in `gradle.properties`. Version-specific code uses Stonecutter `//? if >=1.21.11 {` guards.
+   - Switch with `./gradlew "Set active project to <ver>"`, and run `./gradlew "Reset active project"` before committing.
+   - Comment-only guard branches get their `//` stripped on a switch, so keep comments outside guards.
 3. Write a plan covering: what will be built, which files change, risks, effort estimate, deployment impact
 4. **Mod-impact check:** If the change involves new dependencies in `build.gradle`, MC/Architectury/loader version bumps, new common-vs-loader Mixins, new registered entities/items/blocks, new entity goals or DataTracker fields, networking packets, world-gen changes, or save-format-affecting attribute changes — call this out explicitly in the plan
 5. Present via `ExitPlanMode` and wait for user approval
@@ -68,11 +75,11 @@ Before writing any code:
 ## Gate 2 — Testing Approval
 
 After implementation is complete:
-1. Build the mod: `./gradlew build` — must pass cleanly for all three loaders (no errors, warnings noted)
+1. Build the mod: `./gradlew chiseledBuild` builds every loader/version jar into `build/libs/<version>/<loader>/`. It must pass cleanly (no errors; note any warnings).
 2. Run unit tests if any: `./gradlew :common:test`
 3. Launch in-game test client on Fabric AND NeoForge:
-   - `./gradlew fabric:runClient`
-   - `./gradlew neoforge:runClient`
+   - `./gradlew :fabric:<mc>:runClient` (e.g. `:fabric:1.21.11:runClient`)
+   - `./gradlew :neoforge:<mc>:runClient`
    - `./gradlew forge:runClient` is currently blocked by an upstream Architectury Loom 1.13 + Forge 1.21.1 JPMS conflict ([architectury/architectury-loom#284](https://github.com/architectury/architectury-loom/issues/284)). The Forge production jar still builds and is verified via load + summon + combat smoke test in a real Forge install.
 4. Take screenshots of the feature in-game (F2 in Minecraft → `<loader>/run/screenshots/`)
 5. Enter plan mode and present a **Gate 2 Testing Report**:
@@ -109,10 +116,10 @@ Read `.claude/gates/gate-3-merge.md` for full procedure. Summary:
 ### Build & Run
 
 ```bash
-./gradlew build                  # Compile and package all three loader jars
-./gradlew fabric:runClient       # Launch dev Fabric client with mod loaded
-./gradlew neoforge:runClient     # Launch dev NeoForge client with mod loaded
-./gradlew forge:runClient        # Currently blocked — JPMS conflict (loom 1.13 + Forge 1.21.1)
+./gradlew chiseledBuild                 # Build every loader/version jar
+./gradlew :fabric:1.21.11:runClient     # Dev client for one loader/version node
+./gradlew :neoforge:1.21.1:runClient
+./gradlew :1.21.1:test                  # Common JUnit tests for one version
 ./gradlew :common:test           # Run JUnit tests in the common module (if present)
 ./gradlew --stop                 # Stop the gradle daemon if dev client hangs
 ```
@@ -120,7 +127,7 @@ Read `.claude/gates/gate-3-merge.md` for full procedure. Summary:
 ### In-Game Manual Testing
 
 For Gate 2 verification:
-1. `./gradlew fabric:runClient` (and `neoforge:runClient`) — wait for the dev client to start
+1. `./gradlew :fabric:<mc>:runClient` (and `:neoforge:<mc>:runClient`) — wait for the dev client to start
 2. Create or open the test world (`fabric/run/saves/`, `neoforge/run/saves/`)
 3. Reproduce the feature flow — typically: `/summon playermob:player_mob`, optionally give them a weapon via `/item replace entity @e[type=playermob:player_mob,limit=1] weapon.mainhand with minecraft:crossbow`, then observe combat behaviour against zombies / yourself
 4. Press **F2** for screenshots → saved to `<loader>/run/screenshots/`

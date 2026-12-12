@@ -249,7 +249,7 @@ public final class CommandedActionGoal extends Goal implements DescribableGoal {
             if (target != null) {
                 faceBodyToward(target);   // body faces the target so the swing points at it
                 mob.swing(InteractionHand.MAIN_HAND);
-                //? if >=26 {
+                //? if >=1.21.11 {
                 /*mob.doHurtTarget((net.minecraft.server.level.ServerLevel) mob.level(), target);
                 *///?} else {
                 mob.doHurtTarget(target);

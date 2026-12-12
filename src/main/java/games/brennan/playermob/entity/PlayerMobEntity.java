@@ -95,7 +95,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.EntitySpawnReason;
 *///?} else {
 import net.minecraft.world.entity.MobSpawnType;
@@ -118,7 +118,7 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.npc.InventoryCarrier;
 import net.minecraft.world.entity.player.Player;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 *///?} else {
 import net.minecraft.world.entity.projectile.AbstractArrow;
@@ -134,7 +134,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MaceItem;
 //?}
 import net.minecraft.world.item.ProjectileWeaponItem;
-//? if <26 {
+//? if <1.21.11 {
 import net.minecraft.world.item.SwordItem;
 //?}
 import net.minecraft.world.item.TridentItem;
@@ -913,7 +913,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         // Enable vanilla's passive proximity pickup (Mob.aiStep). The active
         // CollectFloorItemsGoal does the seeking; this catches items underfoot.
         this.setCanPickUpLoot(true);
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*// 26.x: guaranteed gear drops are per-slot drop-chance state (no getEquipmentDropChance
         // override); stamp them here. Pre-26 the override below does the same job per-call.
         applyGuaranteedDrops();
@@ -1168,7 +1168,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             false,
             // 26.x: the target selector is a two-arg TargetingConditions.Selector
             // (entity, ServerLevel); the level is unused here.
-            //? if >=26 {
+            //? if >=1.21.11 {
             /*(candidate, serverLevel) -> !recovering
                 && !this.crossingGap
                 && reactionToward(candidate) == Reaction.FIGHT
@@ -1555,7 +1555,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     }
 
     @Override
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*protected void customServerAiStep(ServerLevel level) {
         super.customServerAiStep(level);
     *///?} else {
@@ -2139,7 +2139,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     @Override
     public SpawnGroupData finalizeSpawn(ServerLevelAccessor world,
                                         DifficultyInstance difficulty,
-                                        //? if >=26 {
+                                        //? if >=1.21.11 {
                                         /*EntitySpawnReason reason,
                                         *///?} else {
                                         MobSpawnType reason,
@@ -2344,7 +2344,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * Whether {@code reason} is the Dungeon-Train {@code EVENT} spawn. Centralises the
      * spawn-reason enum, which MC 26.x renamed {@code MobSpawnType} → {@code EntitySpawnReason}.
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private static boolean isEventSpawn(EntitySpawnReason reason) {
         return reason == EntitySpawnReason.EVENT;
     }
@@ -2359,7 +2359,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * {@code finalizeSpawn}, so the URL-skin roll is deferred to the first tick for these (see
      * {@link #eggAwaitingSkinRoll}). Version-bridged like {@link #isEventSpawn}.
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private static boolean isSpawnEggSpawn(EntitySpawnReason reason) {
         // 26.x renamed MobSpawnType.SPAWN_EGG → EntitySpawnReason.SPAWN_ITEM_USE.
         return reason == EntitySpawnReason.SPAWN_ITEM_USE;
@@ -2371,7 +2371,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     //?}
 
     private boolean maybeSpawnFriendPair(ServerLevelAccessor world,
-                                         //? if >=26 {
+                                         //? if >=1.21.11 {
                                          /*EntitySpawnReason reason,
                                          *///?} else {
                                          MobSpawnType reason,
@@ -2402,7 +2402,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * {@code finalizeSpawn} either way).
      */
     private static PlayerMobEntity createCompanion(ServerLevel level) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return PlayerMobRegistry.PLAYER_MOB.create(level, EntitySpawnReason.MOB_SUMMONED);
         *///?} else {
         return PlayerMobRegistry.PLAYER_MOB.create(level);
@@ -2492,7 +2492,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * tick. Avoids clipping the companion into a carriage wall by guessing an offset.
      */
     private void placeCompanion(Entity friend) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*friend.snapTo(getX(), getY(), getZ(), getYRot(), 0.0F);
         *///?} else {
         friend.moveTo(getX(), getY(), getZ(), getYRot(), 0.0F);
@@ -3157,7 +3157,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         if (!releaseOnDrop(stack)) {
             return;
         }
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*if (level() instanceof ServerLevel server) {
             spawnAtLocation(server, stack);
         }
@@ -3898,7 +3898,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
                     && PlayerMobRegistry.MENU_OPENER != null) {
                 PlayerMobRegistry.MENU_OPENER.open(serverPlayer, this);
             }
-            //? if >=26 {
+            //? if >=1.21.11 {
             /*// 26.x folded sided-success into the new sealed InteractionResult.SUCCESS,
             // which swings the arm client-side and is a no-op server-side automatically.
             return InteractionResult.SUCCESS;
@@ -3923,7 +3923,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * the raid goals' explicit {@link #wouldTakeFromContainer} calls.</p>
      */
     @Override
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*protected boolean canReplaceCurrentItem(ItemStack candidate, ItemStack existing,
                                             EquipmentSlot slot) {
     *///?} else {
@@ -4133,7 +4133,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * then hoardable ammo / valuables / consumables, then building blocks.
      */
     @Override
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*public boolean wantsToPickUp(ServerLevel level, ItemStack stack) {
     *///?} else {
     public boolean wantsToPickUp(ItemStack stack) {
@@ -4171,7 +4171,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      */
     public boolean wantsFloorItem(ItemEntity itemEntity) {
         ItemStack stack = itemEntity.getItem();
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*boolean wanted = level() instanceof ServerLevel sl && wantsToPickUp(sl, stack);
         *///?} else {
         boolean wanted = wantsToPickUp(stack);
@@ -4200,7 +4200,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * logic the active goal uses.
      */
     @Override
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*protected void pickUpItem(ServerLevel level, ItemEntity itemEntity) {
     *///?} else {
     protected void pickUpItem(ItemEntity itemEntity) {
@@ -4254,7 +4254,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             // InventoryCarrier.pickUpItem handles its own want-check, take, and discard.
             // Shulker boxes route here (not the building-block path) so their stored
             // inventory is carried and returned intact — they are never placed.
-            //? if >=26 {
+            //? if >=1.21.11 {
             /*// 26.x added a leading ServerLevel argument; pickup only runs server-side.
             if (level() instanceof ServerLevel server) {
                 InventoryCarrier.pickUpItem(server, this, this, itemEntity);
@@ -4757,7 +4757,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     /** NBT key the 26.x save nests all PlayerMob custom keys under (see class note above). */
     private static final String TAG_CUSTOM = "PlayerMobData";
 
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*@Override
     public void addAdditionalSaveData(net.minecraft.world.level.storage.ValueOutput out) {
         // Save the mob as if it weren't mid-read, without interrupting the read (see ReadingHands).
@@ -4816,7 +4816,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * 26.x it bridges the {@code ValueOutput} stream through a {@code TagValueOutput}.
      */
     public CompoundTag captureCustomData() {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*net.minecraft.world.level.storage.TagValueOutput out =
             net.minecraft.world.level.storage.TagValueOutput.createWithContext(
                 net.minecraft.util.ProblemReporter.DISCARDING, this.registryAccess());
@@ -4834,7 +4834,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * on 26.x bridges through a {@code TagValueInput}.
      */
     public void applyCustomData(CompoundTag tag) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*net.minecraft.world.level.storage.ValueInput in =
             net.minecraft.world.level.storage.TagValueInput.create(
                 net.minecraft.util.ProblemReporter.DISCARDING, this.registryAccess(), tag);
@@ -5166,7 +5166,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         }
     }
 
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*@Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
         boolean result = super.hurtServer(level, source, amount);
@@ -5249,13 +5249,13 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * fields are left at their vanilla defaults, so the XP-reward and
      * item-pickup logic that reads those fields directly is unaffected.</p>
      */
-    //? if <26 {
+    //? if <1.21.11 {
     @Override
     protected float getEquipmentDropChance(EquipmentSlot slot) {
         return GUARANTEED_EQUIPMENT_DROP_CHANCE;
     }
     //?}
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*// 26.x removed the overridable getEquipmentDropChance; drop chances are now per-slot state
     // set via setDropChance. applyGuaranteedDrops() (called from the constructor) stamps every
     // equipment slot with the guaranteed-drop sentinel, matching the <26 override behaviour.

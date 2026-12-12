@@ -3,7 +3,7 @@ package games.brennan.playermob.mixin;
 import games.brennan.playermob.player.PlayerLifeRecord;
 import games.brennan.playermob.player.PlayerLifeStore;
 import net.minecraft.server.level.ServerPlayer;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.animal.equine.AbstractHorse;
 *///?} else {
 import net.minecraft.world.entity.animal.horse.AbstractHorse;

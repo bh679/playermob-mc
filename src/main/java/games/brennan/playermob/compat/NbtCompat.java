@@ -40,7 +40,7 @@ public final class NbtCompat {
      * {@code Tag.TAG_ANY_NUMERIC} constant (its typed getters return {@code Optional} instead of
      * coercing), so call sites reference this version-safe constant; on 26.x the filter is unused.
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*public static final int ANY_NUMERIC = 99;
     *///?} else {
     public static final int ANY_NUMERIC = net.minecraft.nbt.Tag.TAG_ANY_NUMERIC;
@@ -50,7 +50,7 @@ public final class NbtCompat {
 
     /** Store {@code value} under {@code key} as the canonical {@code int[4]} UUID encoding. */
     public static void putUUID(CompoundTag tag, String key, UUID value) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*tag.store(key, net.minecraft.core.UUIDUtil.CODEC, value);
         *///?} else {
         tag.putUUID(key, value);
@@ -59,7 +59,7 @@ public final class NbtCompat {
 
     /** True if {@code key} holds a UUID ({@code int[4]}). */
     public static boolean hasUUID(CompoundTag tag, String key) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return tag.read(key, net.minecraft.core.UUIDUtil.CODEC).isPresent();
         *///?} else {
         return tag.hasUUID(key);
@@ -68,7 +68,7 @@ public final class NbtCompat {
 
     /** Read the UUID under {@code key}; caller must have checked {@link #hasUUID}. */
     public static UUID getUUID(CompoundTag tag, String key) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return tag.read(key, net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         *///?} else {
         return tag.getUUID(key);
@@ -83,7 +83,7 @@ public final class NbtCompat {
      * presence test — fine for the mod's keys, which never collide on type.
      */
     public static boolean containsOfType(CompoundTag tag, String key, int typeId) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return tag.contains(key);
         *///?} else {
         return tag.contains(key, typeId);
@@ -97,7 +97,7 @@ public final class NbtCompat {
 
     /** The list under {@code key}, or an empty list (pre-26 filtered to element {@code typeId}). */
     public static ListTag getListOfType(CompoundTag tag, String key, int typeId) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return tag.getListOrEmpty(key);
         *///?} else {
         return tag.getList(key, typeId);
@@ -106,7 +106,7 @@ public final class NbtCompat {
 
     /** The compound element at index {@code i} of {@code list}, or an empty compound. */
     public static CompoundTag compoundAt(ListTag list, int i) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return list.getCompoundOrEmpty(i);
         *///?} else {
         return list.getCompound(i);
@@ -117,7 +117,7 @@ public final class NbtCompat {
 
     /** {@code key}'s string, or {@code def} if absent. */
     public static String getStringOr(CompoundTag tag, String key, String def) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return tag.getStringOr(key, def);
         *///?} else {
         return tag.contains(key, net.minecraft.nbt.Tag.TAG_STRING) ? tag.getString(key) : def;
@@ -126,7 +126,7 @@ public final class NbtCompat {
 
     /** {@code key}'s int, or {@code def} if absent. */
     public static int getIntOr(CompoundTag tag, String key, int def) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return tag.getIntOr(key, def);
         *///?} else {
         return tag.contains(key, net.minecraft.nbt.Tag.TAG_ANY_NUMERIC) ? tag.getInt(key) : def;
@@ -135,7 +135,7 @@ public final class NbtCompat {
 
     /** {@code key}'s long, or {@code def} if absent. */
     public static long getLongOr(CompoundTag tag, String key, long def) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return tag.getLongOr(key, def);
         *///?} else {
         return tag.contains(key, net.minecraft.nbt.Tag.TAG_ANY_NUMERIC) ? tag.getLong(key) : def;
@@ -144,7 +144,7 @@ public final class NbtCompat {
 
     /** {@code key}'s float, or {@code def} if absent. */
     public static float getFloatOr(CompoundTag tag, String key, float def) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return tag.getFloatOr(key, def);
         *///?} else {
         return tag.contains(key, net.minecraft.nbt.Tag.TAG_ANY_NUMERIC) ? tag.getFloat(key) : def;
@@ -153,7 +153,7 @@ public final class NbtCompat {
 
     /** {@code key}'s boolean, or {@code def} if absent. */
     public static boolean getBooleanOr(CompoundTag tag, String key, boolean def) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return tag.getBooleanOr(key, def);
         *///?} else {
         // Pre-26 getBoolean already returns false for a missing key; honour an explicit default.
@@ -163,7 +163,7 @@ public final class NbtCompat {
 
     /** {@code key}'s int array, or an empty array if absent. */
     public static int[] getIntArrayOrEmpty(CompoundTag tag, String key) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return tag.getIntArray(key).orElse(new int[0]);
         *///?} else {
         return tag.getIntArray(key);
@@ -172,7 +172,7 @@ public final class NbtCompat {
 
     /** The compound under {@code key}, or an empty compound if absent. */
     public static CompoundTag getCompoundOrEmpty(CompoundTag tag, String key) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return tag.getCompoundOrEmpty(key);
         *///?} else {
         return tag.getCompound(key);

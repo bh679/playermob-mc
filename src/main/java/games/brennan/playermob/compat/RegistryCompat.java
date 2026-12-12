@@ -3,14 +3,14 @@ package games.brennan.playermob.compat;
 //? if >=1.21.1 {
 import net.minecraft.core.component.DataComponents;
 //?}
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.item.component.TypedEntityData;
 *///?} else if >=1.21.1 {
 import net.minecraft.world.item.component.CustomData;
 //?}
 
 import net.minecraft.nbt.CompoundTag;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.resources.Identifier;
 *///?} else {
 import net.minecraft.resources.ResourceLocation;
@@ -32,7 +32,7 @@ public final class RegistryCompat {
     private RegistryCompat() {}
 
     /** Build a namespaced id. 26.x's {@code Identifier}; 1.21.1's {@code fromNamespaceAndPath}; 1.20.1's constructor. */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*public static net.minecraft.resources.Identifier id(String namespace, String path) {
         return net.minecraft.resources.Identifier.fromNamespaceAndPath(namespace, path);
     }
@@ -56,14 +56,14 @@ public final class RegistryCompat {
      * {@code "id"} naming the entity type (vanilla requires it; the caller already
      * sets it).
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*public static SpawnEggItem archetypeSpawnEgg(EntityType<? extends Mob> type, int background, int highlight,
-                                                 CompoundTag entityData, net.minecraft.resources.Identifier eggId) {*/
-    //?} else {
+                                                 CompoundTag entityData, net.minecraft.resources.Identifier eggId) {
+    *///?} else {
     public static SpawnEggItem archetypeSpawnEgg(EntityType<? extends Mob> type, int background, int highlight,
                                                  CompoundTag entityData, ResourceLocation eggId) {
     //?}
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*// 26.x dropped the (type, bgColor, hlColor, Properties) ctor — the egg's entity type now
         // rides the ENTITY_DATA component (TypedEntityData), and the two egg colours are
         // data-driven from the item model/texture rather than constructor args. Item.Properties
@@ -110,7 +110,7 @@ public final class RegistryCompat {
      * {@code entityData} must contain an {@code "id"} naming the entity type.
      */
     public static void applyEntityData(ItemStack stack, CompoundTag entityData) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*// The ENTITY_DATA component is now TypedEntityData<EntityType<?>>, so resolve the
         // entity type from the snapshot's "id" key (vanilla requires it; the caller sets it).
         net.minecraft.world.entity.EntityType<?> type = entityData.getString("id")

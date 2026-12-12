@@ -1,6 +1,6 @@
 package games.brennan.playermob.compat;
 
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.core.component.DataComponents;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -35,7 +35,7 @@ public final class ItemKindCompat {
 
     /** True if the stack is a sword (any material). */
     public static boolean isSword(ItemStack stack) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return stack.getItem().builtInRegistryHolder().is(ItemTags.SWORDS);
         *///?} else {
         return stack.getItem() instanceof net.minecraft.world.item.SwordItem;
@@ -44,7 +44,7 @@ public final class ItemKindCompat {
 
     /** True if the stack is a pickaxe (any material). */
     public static boolean isPickaxe(ItemStack stack) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return stack.getItem().builtInRegistryHolder().is(ItemTags.PICKAXES);
         *///?} else {
         return stack.getItem() instanceof net.minecraft.world.item.PickaxeItem;
@@ -53,7 +53,7 @@ public final class ItemKindCompat {
 
     /** True if the stack is a digging tool — pickaxe, axe, shovel or hoe (any material). */
     public static boolean isDiggingTool(ItemStack stack) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*var holder = stack.getItem().builtInRegistryHolder();
         return holder.is(ItemTags.PICKAXES) || holder.is(ItemTags.AXES)
             || holder.is(ItemTags.SHOVELS) || holder.is(ItemTags.HOES);
@@ -64,7 +64,7 @@ public final class ItemKindCompat {
 
     /** True if the stack is a spear — a 26.x weapon class; always false before it existed. */
     public static boolean isSpear(ItemStack stack) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return stack.getItem().builtInRegistryHolder().is(ItemTags.SPEARS);
         *///?} else {
         return false;
@@ -73,7 +73,7 @@ public final class ItemKindCompat {
 
     /** True if the stack is a wearable armor piece (helmet/chest/legs/boots). */
     public static boolean isArmor(ItemStack stack) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
         return equippable != null && equippable.slot().isArmor();
         *///?} else {
@@ -87,7 +87,7 @@ public final class ItemKindCompat {
      * data component, which every wearable (shields included) now carries.
      */
     public static boolean isEquippable(ItemStack stack) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return stack.has(DataComponents.EQUIPPABLE);
         *///?} else {
         return net.minecraft.world.item.Equipable.get(stack) != null;
@@ -100,7 +100,7 @@ public final class ItemKindCompat {
      * armor. Mirrors the old {@code ArmorItem.getEquipmentSlot()}.
      */
     public static net.minecraft.world.entity.EquipmentSlot armorSlotOrMainhand(ItemStack stack) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
         if (equippable != null && equippable.slot().isArmor()) {
             return equippable.slot();

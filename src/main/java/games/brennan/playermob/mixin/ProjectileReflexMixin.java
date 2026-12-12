@@ -4,7 +4,7 @@ import games.brennan.playermob.player.ReflexHooks;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 *///?} else {
 import net.minecraft.world.entity.projectile.AbstractArrow;

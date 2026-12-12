@@ -688,7 +688,11 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
     *///?} else {
     private void drawRelationshipRow(GuiGraphics g, int x, int y, UUID id, float feeling,
                                      Float back, boolean linked) {
+        //? if >=1.21.11 {
+        /*PlayerFaceRenderer.draw(g, RelationIdentity.faceTexture(id), x, y, FACE_SIZE, true, false, 0xFFFFFFFF);
+        *///?} else {
         PlayerFaceRenderer.draw(g, RelationIdentity.faceTexture(id), x, y, FACE_SIZE, true, false);
+        //?}
         String name = identity.name(id);
         g.drawString(this.font, Component.literal(trim(name)), x + FACE_SIZE + 3, y, VALUE_COLOR, false);
         String value = String.format(Locale.ROOT, "%.1f", feeling);
@@ -708,10 +712,18 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         float s = BACK_TEXT_SCALE;
         int w = Math.round(this.font.width(text) * s);
         int top = y + Math.round(this.font.lineHeight * (1 - s));
+        // 1.21.6+ GUI pose is a 2D Matrix3x2fStack (pushMatrix/scale(s)/popMatrix).
+        //? if >=1.21.11 {
+        /*g.pose().pushMatrix();
+        g.pose().scale(s);
+        g.drawString(this.font, text, Math.round((rightX - w) / s), Math.round(top / s), color, false);
+        g.pose().popMatrix();
+        *///?} else {
         g.pose().pushPose();
         g.pose().scale(s, s, 1.0F);
         g.drawString(this.font, text, Math.round((rightX - w) / s), Math.round(top / s), color, false);
         g.pose().popPose();
+        //?}
     }
     //?}
 
@@ -767,7 +779,11 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
             g.text(this.font, RelationIdentity.trimTo(this.font, identity.name(id), RelationPicker.WIDTH - FACE_SIZE - 10),
                 gx + 3 + FACE_SIZE + 3, y, OBJECTIVES_TEXT_COLOR, false);
             *///?} else {
+            //? if >=1.21.11 {
+            /*PlayerFaceRenderer.draw(g, RelationIdentity.faceTexture(id), gx + 3, y, FACE_SIZE, true, false, 0xFFFFFFFF);
+            *///?} else {
             PlayerFaceRenderer.draw(g, RelationIdentity.faceTexture(id), gx + 3, y, FACE_SIZE, true, false);
+            //?}
             g.drawString(this.font, RelationIdentity.trimTo(this.font, identity.name(id), RelationPicker.WIDTH - FACE_SIZE - 10),
                 gx + 3 + FACE_SIZE + 3, y, OBJECTIVES_TEXT_COLOR, false);
             //?}

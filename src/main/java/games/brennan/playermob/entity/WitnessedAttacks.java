@@ -37,7 +37,7 @@ public final class WitnessedAttacks {
      */
     public static void onHurt(LivingEntity victim, DamageSource source, float amount) {
         Level level = victim.level();
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*if (level.isClientSide()) {
         *///?} else {
         if (level.isClientSide) {

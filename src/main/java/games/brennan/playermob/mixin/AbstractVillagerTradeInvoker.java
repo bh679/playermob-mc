@@ -1,6 +1,6 @@
 package games.brennan.playermob.mixin;
 
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.npc.villager.AbstractVillager;
 *///?} else {
 import net.minecraft.world.entity.npc.AbstractVillager;

@@ -19,7 +19,7 @@ public abstract class LivingDeathReflexMixin {
     @Inject(method = "die", at = @At("HEAD"))
     private void playermob$settleFirstHits(DamageSource source, CallbackInfo ci) {
         LivingEntity self = (LivingEntity) (Object) this;
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*if (!self.level().isClientSide()) {
         *///?} else {
         if (!self.level().isClientSide) {

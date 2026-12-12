@@ -11,7 +11,7 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import org.slf4j.Logger;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.resources.Identifier;
 *///?} else {
 import net.minecraft.resources.ResourceLocation;
@@ -47,7 +47,7 @@ public final class LocalSkinTextures {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     /** A resolved local skin: its registered texture id and detected arm model (or a failure sentinel). */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private record Holder(Identifier id, boolean slim, boolean failed) {
         static Holder miss() { return new Holder(null, false, true); }
         static Holder ok(Identifier id, boolean slim) { return new Holder(id, slim, false); }
@@ -68,7 +68,7 @@ public final class LocalSkinTextures {
      * Returns {@code null} when the name is unsafe, the file is missing, or it can't be read — the
      * renderer then falls back to the bundled skin.
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*public static Identifier lookup(String name) {
     *///?} else {
     public static ResourceLocation lookup(String name) {
@@ -118,7 +118,7 @@ public final class LocalSkinTextures {
     /** Register the PNG as a DynamicTexture under a derived id and return the resolved holder. */
     private static Holder register(String name, byte[] bytes, boolean slim) throws IOException {
         NativeImage image = NativeImage.read(new ByteArrayInputStream(bytes));
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*Identifier id = RegistryCompat.id("playermob", texturePath(name));
         DynamicTexture texture = new DynamicTexture(() -> "playermob/local/" + name, image);
         *///?} else {

@@ -2,7 +2,7 @@ package games.brennan.playermob.fabric;
 
 import games.brennan.playermob.skin.PlayerMobSkinReloadListener;
 import net.fabricmc.fabric.api.resource.IdentifiableResourceReloadListener;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.resources.Identifier;
 *///?} else {
 import net.minecraft.resources.ResourceLocation;
@@ -20,7 +20,7 @@ public final class SkinReloadListenerWrapper
         extends PlayerMobSkinReloadListener
         implements IdentifiableResourceReloadListener {
 
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private final Identifier id;
 
     public SkinReloadListenerWrapper(Identifier id) {

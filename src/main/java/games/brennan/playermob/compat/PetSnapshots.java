@@ -6,7 +6,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.TamableAnimal;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.animal.equine.AbstractHorse;
 *///?} else {
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
@@ -57,7 +57,7 @@ public final class PetSnapshots {
         if (!(entity instanceof OwnableEntity ownable)) {
             return null;
         }
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*net.minecraft.world.entity.EntityReference<net.minecraft.world.entity.LivingEntity> ref =
             ownable.getOwnerReference();
         return ref == null ? null : ref.getUUID();
@@ -71,7 +71,7 @@ public final class PetSnapshots {
      * entity-type {@code "id"} {@link #spawn} needs, minus the {@link #STRIPPED} identity keys.
      */
     public static CompoundTag capture(Entity entity) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*net.minecraft.world.level.storage.TagValueOutput out =
             net.minecraft.world.level.storage.TagValueOutput.createWithContext(
                 net.minecraft.util.ProblemReporter.DISCARDING, entity.registryAccess());
@@ -114,6 +114,11 @@ public final class PetSnapshots {
         return EntityType.loadEntityRecursive(snapshot.copy(), level,
             new net.minecraft.world.entity.EntitySpawnRequest(
                 net.minecraft.world.entity.EntitySpawnReason.MOB_SUMMONED, false),
+            net.minecraft.world.entity.EntityProcessor.NOP);
+        *///?} else if >=1.21.11 {
+        /*// 1.21.11 takes a bare EntitySpawnReason plus an EntityProcessor.
+        return EntityType.loadEntityRecursive(snapshot.copy(), level,
+            net.minecraft.world.entity.EntitySpawnReason.MOB_SUMMONED,
             net.minecraft.world.entity.EntityProcessor.NOP);
         *///?} else {
         return EntityType.loadEntityRecursive(snapshot.copy(), level, entity -> entity);

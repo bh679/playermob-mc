@@ -93,7 +93,7 @@ public final class DraftBooks {
     public static List<ItemStack> collect(Player player) {
         Inventory inv = player.getInventory();
         List<ItemStack> out = new ArrayList<>();
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*net.minecraft.core.NonNullList<ItemStack> items = inv.getNonEquipmentItems();
         *///?} else {
         net.minecraft.core.NonNullList<ItemStack> items = inv.items;
@@ -103,7 +103,7 @@ public final class DraftBooks {
                 out.add(stack.copy());
             }
         }
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*for (ItemStack stack : List.of(player.getOffhandItem())) {
         *///?} else {
         for (ItemStack stack : inv.offhand) {

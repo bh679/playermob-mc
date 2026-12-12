@@ -167,7 +167,7 @@ public final class PlayerSkinResolver {
      * {@code services().nameToIdCache()} (a {@code NameAndId} rather than a {@code GameProfile}).
      */
     private static Optional<NameId> lookupByName(MinecraftServer server, String name) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return server.services().nameToIdCache().get(name)
             .map(n -> new NameId(n.id(), n.name()));
         *///?} else {
@@ -196,7 +196,7 @@ public final class PlayerSkinResolver {
     }
 
     private static MinecraftSessionService sessionService(MinecraftServer server) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return server.services().sessionService();
         *///?} else {
         return server.getSessionService();

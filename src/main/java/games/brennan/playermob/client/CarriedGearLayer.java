@@ -8,7 +8,7 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -31,7 +31,7 @@ import net.minecraft.world.item.Items;
  * so it turns, crouches and swings with the mob.
  */
 @Environment(EnvType.CLIENT)
-//? if >=26 {
+//? if >=1.21.11 {
 /*public final class CarriedGearLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
 
     public CarriedGearLayer(RenderLayerParent<AvatarRenderState, PlayerModel> parent) {
@@ -150,7 +150,7 @@ public final class CarriedGearLayer
         new Placement(Part.BODY, 0.05F, 0.12F, 0.17F, 55.0F, 0.0F, 0.75F),
     };
 
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private static void placeAt(PoseStack poseStack, PlayerModel model, Placement placement) {
     *///?} else {
     private static void placeAt(PoseStack poseStack, PlayerModel<PlayerMobEntity> model, Placement placement) {

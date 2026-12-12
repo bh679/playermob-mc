@@ -114,11 +114,11 @@ jobs:
             -exec cp {} release-artifacts/ \;
           echo "=== release-artifacts contents ==="
           ls -la release-artifacts/
-          # Sanity check: exactly 7 jars — Fabric+Forge @1.20.1, Fabric+Forge+NeoForge @1.21.1,
-          # Fabric+NeoForge @26.2 (Forge dropped on 26.x).
+          # Sanity check: exactly 8 jars — Fabric+Forge @1.20.1, Fabric+Forge+NeoForge @1.21.1,
+          # Fabric @1.21.11, Fabric+NeoForge @26.2 (Forge dropped on 26.x).
           COUNT=$(ls release-artifacts/*.jar | wc -l)
-          if [ "$COUNT" -ne 7 ]; then
-            echo "::error::Expected 7 loader/version jars in release-artifacts/, found $COUNT"
+          if [ "$COUNT" -ne 8 ]; then
+            echo "::error::Expected 8 loader/version jars in release-artifacts/, found $COUNT"
             exit 1
           fi
 
@@ -286,6 +286,24 @@ jobs:
           # NeoForge file since DT cannot load on Fabric/Forge.
           dependencies: |
             dungeon-train(optional){curseforge:dungeon-train}{modrinth:dungeon-train}
+
+      - name: Publish Fabric 1.21.11 to Modrinth + CurseForge
+        id: publish_fabric_12111
+        if: steps.publish_check.outputs.modrinth == 'true' || steps.publish_check.outputs.curseforge == 'true'
+        uses: ./.github/actions/publish-with-retry
+        with:
+          modrinth-id: ${{ steps.publish_check.outputs.modrinth == 'true' && vars.MODRINTH_PROJECT_ID || '' }}
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          curseforge-id: ${{ steps.publish_check.outputs.curseforge == 'true' && vars.CURSEFORGE_PROJECT_ID || '' }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: release-artifacts/playermob-fabric-${{ env.MOD_VERSION }}+1.21.11.jar
+          name: PlayerMob ${{ env.RELEASE_TAG }} (Fabric 1.21.11)
+          version: ${{ env.RELEASE_TAG }}+fabric-1.21.11
+          version-type: ${{ steps.release_type.outputs.type }}
+          changelog-file: release-notes.md
+          loaders: fabric
+          game-versions: "1.21.11"
+          java: 21
 
       - name: Publish Fabric 26.2 to Modrinth + CurseForge
         id: publish_fabric_262

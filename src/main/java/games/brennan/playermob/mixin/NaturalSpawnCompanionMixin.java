@@ -7,7 +7,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.level.ServerLevelAccessor;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.EntitySpawnReason;
 *///?} else {
 import net.minecraft.world.entity.MobSpawnType;
@@ -44,7 +44,7 @@ public abstract class NaturalSpawnCompanionMixin {
     @Inject(method = "finalizeSpawn", at = @At("HEAD"))
     private void playermob$maybeSpawnCompanion(ServerLevelAccessor world,
                                                DifficultyInstance difficulty,
-                                               //? if >=26 {
+                                               //? if >=1.21.11 {
                                                /*EntitySpawnReason reason,
                                                *///?} else {
                                                MobSpawnType reason,
@@ -74,7 +74,7 @@ public abstract class NaturalSpawnCompanionMixin {
      * Dungeon-Train ({@code EVENT}) spawns are left alone. Centralises the spawn-reason enum, which MC 26.x
      * renamed {@code MobSpawnType} → {@code EntitySpawnReason}.
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private static boolean isNaturalSpawn(EntitySpawnReason reason) {
         return reason == EntitySpawnReason.NATURAL
             || reason == EntitySpawnReason.CHUNK_GENERATION

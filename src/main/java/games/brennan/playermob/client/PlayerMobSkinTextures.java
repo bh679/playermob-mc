@@ -6,7 +6,7 @@ import games.brennan.playermob.compat.PlayerSkinInfo;
 import games.brennan.playermob.compat.SkinCompat;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.resources.Identifier;
 *///?} else {
 import net.minecraft.resources.ResourceLocation;
@@ -54,7 +54,7 @@ public final class PlayerMobSkinTextures {
      * frame so the in-flight default flips to the real texture as soon as
      * the async fetch completes — no event subscription needed.
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private static final ConcurrentHashMap<String, Identifier> CACHE = new ConcurrentHashMap<>();
     *///?} else {
     private static final ConcurrentHashMap<String, ResourceLocation> CACHE = new ConcurrentHashMap<>();
@@ -100,7 +100,7 @@ public final class PlayerMobSkinTextures {
      *                   texture's {@code metadata.model} here; the renderer
      *                   separately swaps to the slim body model per-mob.
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*public static Identifier lookup(String textureUrl, boolean slim) {
     *///?} else {
     public static ResourceLocation lookup(String textureUrl, boolean slim) {
@@ -134,7 +134,7 @@ public final class PlayerMobSkinTextures {
         String base64 = Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
         // (Third Property arg is the signature — null for our unsigned synthetic profile.)
         Property texture = new Property("textures", base64, /* signature */ null);
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*// authlib 9 (MC 26.x): GameProfile.properties() is immutable (rejects put()), and
         // PropertyMap has no no-arg ctor — so build the backing multimap WITH the texture, then
         // hand it to the 3-arg GameProfile constructor instead of mutating after construction.

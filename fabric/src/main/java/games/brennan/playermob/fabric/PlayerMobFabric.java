@@ -24,7 +24,7 @@ import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -32,7 +32,7 @@ import net.minecraft.resources.ResourceKey;
 //? if >=1.21.1 {
 import net.minecraft.network.codec.ByteBufCodecs;
 //?}
-//? if <26 {
+//? if <1.21.11 {
 import net.minecraft.resources.ResourceLocation;
 //?}
 import net.minecraft.server.packs.PackType;
@@ -57,9 +57,10 @@ public final class PlayerMobFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         // Entity type — common builder, fabric registration.
-        //? if >=26 {
-        /*// 26.x: EntityType.Builder.build takes a ResourceKey<EntityType<?>> rather than the
+        //? if >=1.21.11 {
+        /*// 1.21.2+: EntityType.Builder.build takes a ResourceKey<EntityType<?>> rather than the
         // legacy String id, so wrap the entity Identifier in the registry's ResourceKey.
+        // (Calling the String overload on 1.21.11 is the NoSuchMethodError crash in #269.)
         EntityType<PlayerMobEntity> entityType =
             PlayerMobRegistry.entityTypeBuilder()
                 .build(ResourceKey.create(Registries.ENTITY_TYPE, PlayerMobRegistry.PLAYER_MOB_ID));
@@ -117,8 +118,14 @@ public final class PlayerMobFabric implements ModInitializer {
             // EntityTag (on 1.20.1 a bare item built by new ItemStack would drop it).
             entries.accept(PlayerMobRegistry.PLAYER_MOB_SPAWN_EGG.getDefaultInstance());
             for (Archetype archetype : Archetype.values()) {
+                //? if >=1.21.11 {
+                /*// 1.21.2+ ITEM.get returns Optional<Holder>; getValue is the direct lookup.
+                entries.accept(BuiltInRegistries.ITEM.getValue(
+                    PlayerMobRegistry.archetypeSpawnEggId(archetype)).getDefaultInstance());
+                *///?} else {
                 entries.accept(BuiltInRegistries.ITEM.get(
                     PlayerMobRegistry.archetypeSpawnEggId(archetype)).getDefaultInstance());
+                //?}
             }
         });
         //?}
@@ -154,7 +161,7 @@ public final class PlayerMobFabric implements ModInitializer {
         // Datapack-extensible skin pack — loads data/<ns>/playermob_skins/*.json
         // into PlayerMobSkinRegistry. Fabric's ResourceManagerHelper is the loader-
         // native equivalent of vanilla's addReloadListener on the server data type.
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*Identifier skinListenerId =
             RegistryCompat.id(PlayerMob.MOD_ID, "skins");
         *///?} else {

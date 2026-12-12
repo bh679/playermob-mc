@@ -30,7 +30,7 @@ public final class EndCrystalCompat {
         if (crystal == null || !crystal.isAlive()) {
             return;
         }
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*if (mob.level() instanceof net.minecraft.server.level.ServerLevel server) {
             mob.doHurtTarget(server, crystal);
         }
