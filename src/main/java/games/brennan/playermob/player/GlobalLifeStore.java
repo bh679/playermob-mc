@@ -280,11 +280,29 @@ public final class GlobalLifeStore {
      * {@link DraftBooks}). Kept <em>beside</em> the snapshot, never inside it: a local echo of this life
      * is handed them, a relay shipping the snapshot never sees them.
      */
-    public void append(UUID id, String name, int carriage, String difficulty, CompoundTag snapshot,
+    public long append(UUID id, String name, int carriage, String difficulty, CompoundTag snapshot,
                        List<CompoundTag> friends, List<CompoundTag> pets, List<CompoundTag> drafts) {
-        history.append(new DeathRecord(nextId++, id, name, carriage, difficulty == null ? "" : difficulty,
+        long recordId = nextId++;
+        history.append(new DeathRecord(recordId, id, name, carriage, difficulty == null ? "" : difficulty,
             snapshot.copy(), copyAll(friends), copyAll(pets), copyAll(drafts)));
         save();
+        return recordId;
+    }
+
+    /**
+     * Forget record {@code id}: the death it was appended for did not happen after all (a mod cancelled
+     * it, e.g. a totem that saves through the death event — see {@code PlayerReincarnation#cancelledDeath}).
+     * Returns whether a record was removed; an unknown id is a no-op. Ids are never reused.
+     */
+    public boolean remove(long id) {
+        for (int i = history.size() - 1; i >= 0; i--) {
+            if (history.get(i).id() == id) {
+                history.removeAt(i);
+                save();
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

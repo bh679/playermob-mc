@@ -40,6 +40,19 @@ final class SnapshotLog<T> {
         items = copy;
     }
 
+    /**
+     * Remove the element at {@code index}, shifting later ones down. Copy-on-write (O(n)): outstanding
+     * snapshots keep the old contents, since they may share the current array.
+     */
+    void removeAt(int index) {
+        checkIndex(index);
+        Object[] copy = new Object[items.length];
+        System.arraycopy(items, 0, copy, 0, index);
+        System.arraycopy(items, index + 1, copy, index, size - index - 1);
+        items = copy;
+        size--;
+    }
+
     @SuppressWarnings("unchecked")
     T get(int index) {
         checkIndex(index);

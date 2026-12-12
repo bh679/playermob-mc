@@ -53,6 +53,25 @@ class SnapshotLogTest {
     }
 
     @Test
+    void removeAtIsCopyOnWriteAndKeepsOrder() {
+        SnapshotLog<String> log = new SnapshotLog<>();
+        log.append("a");
+        log.append("b");
+        log.append("c");
+        List<String> before = log.snapshot();
+        log.removeAt(1);
+        assertEquals(List.of("a", "b", "c"), before, "an outstanding snapshot keeps the removed element");
+        assertEquals(List.of("a", "c"), log.snapshot());
+        log.append("d"); // must not write into a slot an old snapshot still reads
+        assertEquals(List.of("a", "b", "c"), before);
+        assertEquals(List.of("a", "c", "d"), log.snapshot());
+        log.removeAt(2);
+        log.removeAt(0);
+        assertEquals(List.of("c"), log.snapshot());
+        assertThrows(IndexOutOfBoundsException.class, () -> log.removeAt(1));
+    }
+
+    @Test
     void snapshotIsUnmodifiableAndBoundsChecked() {
         SnapshotLog<String> log = new SnapshotLog<>();
         assertTrue(log.isEmpty());

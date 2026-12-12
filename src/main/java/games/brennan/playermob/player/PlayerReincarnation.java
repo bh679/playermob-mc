@@ -112,12 +112,26 @@ public final class PlayerReincarnation {
         //?}
     }
 
+    private static ServerLevel levelOf(ServerPlayer player) {
+        //? if >=1.21.11 {
+        /*return player.level(); // 26.x: ServerPlayer.serverLevel() → level()
+        *///?} else {
+        return player.serverLevel();
+        //?}
+    }
+
+    /** {@link #onDeath}'s result when no record was written (capture vetoed, or it failed). */
+    public static final long NO_RECORD = 0L;
+
     /**
-     * Called from the player-death mixin at the moment of death (inventory still
-     * intact). Snapshots this life and resets the player's live tally. Never throws
-     * into the death flow — any failure is logged and swallowed.
+     * Called from the player-death mixin at the HEAD of {@code die()} (inventory still intact).
+     * Snapshots this life into the global death log and returns the new record's id, or
+     * {@link #NO_RECORD}. The death is not final yet: a mod may still cancel it (on NeoForge/Forge the
+     * death event fires inside {@code die()}, after this). The mixin then calls {@link #confirmDeath}
+     * once the death goes through, or {@link #cancelledDeath} when it does not, so a totem that saves
+     * through the death event leaves no echo. Never throws into the death flow.
      */
-    public static void onDeath(ServerPlayer player) {
+    public static long onDeath(ServerPlayer player) {
         try {
             // Settle the reflex windows still open (actions, pace, unresolved first hits) into the
             // live record before it is read, and forget this life's timers.
@@ -153,17 +167,45 @@ public final class PlayerReincarnation {
                 GlobalLifeStore global = GlobalLifeStore.get(level.getServer());
                 // File the life under the difficulty it was lived on, so it is only ever offered back
                 // there (see ReincarnationDifficulty).
-                global.append(player.getUUID(), profileName(player), carriage,
+                return global.append(player.getUUID(), profileName(player), carriage,
                     ReincarnationDifficulty.keyFor(level), snapshot, friends, pets, drafts);
             }
-            // A new life begins on respawn whether or not the death was captured. The in-progress
-            // tally is world-scoped, so reset it (a skipped life must not taint a later snapshot);
-            // and clear which past lives this player has met, so the whole reincarnation pool is
-            // available to meet again.
-            store.resetCurrent(player.getUUID());
-            ReincarnationSources.resetSession(player.getUUID());
         } catch (RuntimeException e) {
             LOGGER.error("[playermob] failed to snapshot reincarnation for {}", profileName(player), e);
+        }
+        return NO_RECORD;
+    }
+
+    /**
+     * The death {@link #onDeath} snapshotted went through. A new life begins on respawn whether or not
+     * the death was captured: the in-progress tally is world-scoped, so reset it (a skipped life must
+     * not taint a later snapshot), and clear which past lives this player has met, so the whole
+     * reincarnation pool is available to meet again. Never throws into the death flow.
+     */
+    public static void confirmDeath(ServerPlayer player) {
+        try {
+            PlayerLifeStore.get(levelOf(player)).resetCurrent(player.getUUID());
+            ReincarnationSources.resetSession(player.getUUID());
+        } catch (RuntimeException e) {
+            LOGGER.error("[playermob] failed to reset the life of {}", profileName(player), e);
+        }
+    }
+
+    /**
+     * The death {@link #onDeath} snapshotted was cancelled (the player lives on): drop the record it
+     * wrote, so no echo is ever made of a death that did not happen. The life tally and met-set were
+     * never reset, so the life simply continues. Never throws into the death flow.
+     */
+    public static void cancelledDeath(ServerPlayer player, long recordId) {
+        if (recordId == NO_RECORD) {
+            return;
+        }
+        try {
+            boolean removed = GlobalLifeStore.get(levelOf(player).getServer()).remove(recordId);
+            LOGGER.debug("[playermob] death of {} was cancelled; death record {} {}", profileName(player),
+                recordId, removed ? "dropped" : "already gone");
+        } catch (RuntimeException e) {
+            LOGGER.error("[playermob] failed to drop the cancelled death of {}", profileName(player), e);
         }
     }
 

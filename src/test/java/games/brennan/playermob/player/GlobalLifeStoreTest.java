@@ -150,6 +150,50 @@ class GlobalLifeStoreTest {
         assertFalse(store.claimDraft(id + 99, a), "unknown record");
     }
 
+    // ---- cancelled deaths ----
+
+    @Test
+    void appendReturnsTheNewRecordsId() {
+        GlobalLifeStore store = new GlobalLifeStore();
+        long first = store.append(uuid(1), "P1", 0, "normal", snap("a"), List.of(), List.of(), List.of());
+        long second = store.append(uuid(1), "P1", 3, "normal", snap("b"), List.of(), List.of(), List.of());
+        assertEquals(first, store.allRecords().get(0).id());
+        assertEquals(second, store.allRecords().get(1).id());
+        assertTrue(second > first);
+    }
+
+    @Test
+    void removeDropsOnlyThatRecordAndIdsAreNotReused() {
+        GlobalLifeStore store = new GlobalLifeStore();
+        long a = store.append(uuid(1), "P1", 0, "normal", snap("a"), List.of(), List.of(), List.of());
+        long saved = store.append(uuid(1), "P1", 5, "normal", snap("saved"), List.of(), List.of(), List.of());
+        long c = store.append(uuid(2), "P2", 9, "normal", snap("c"), List.of(), List.of(), List.of());
+
+        assertTrue(store.remove(saved), "a cancelled death's record is dropped");
+        assertEquals(List.of(a, c), store.allRecords().stream().map(DeathRecord::id).toList());
+        assertEquals("a", NbtCompat.getStringOr(store.mostRecentForPlayer(uuid(1)), "Marker", ""),
+            "the player's newest life is the real one again");
+
+        long next = store.append(uuid(1), "P1", 6, "normal", snap("d"), List.of(), List.of(), List.of());
+        assertTrue(next > c, "a removed id is never handed out again");
+
+        CompoundTag tag = new CompoundTag();
+        GlobalLifeStore.write(tag, store.allRecords(), next + 1);
+        List<DeathRecord> back = new ArrayList<>();
+        GlobalLifeStore.read(tag, back);
+        assertEquals(List.of(a, c, next), back.stream().map(DeathRecord::id).toList());
+    }
+
+    @Test
+    void removeOfAnUnknownIdIsANoOp() {
+        GlobalLifeStore store = new GlobalLifeStore();
+        long a = store.append(uuid(1), "P1", 0, "normal", snap("a"), List.of(), List.of(), List.of());
+        assertFalse(store.remove(a + 99));
+        assertTrue(store.remove(a));
+        assertFalse(store.remove(a), "already gone");
+        assertTrue(store.isEmpty());
+    }
+
     @Test
     void readLegacyLivesFormatMigratesWithUnknownCarriage() {
         // Pre-death-log global format: one snapshot per player under "Lives", no ids/carriage.
