@@ -27,19 +27,26 @@ val common: Project = requireNotNull(stonecutter.node.sibling("")?.project) {
 
 // Per-MC dependency coordinates.
 val fabricApiVersion = when (mc) {
-    "1.20.1" -> "0.92.9+1.20.1"
-    "26.2"   -> "0.153.0+26.2"
-    else     -> "0.103.0+1.21.1"
+    "1.20.1"  -> "0.92.9+1.20.1"
+    "1.21.11" -> "0.141.7+1.21.11"
+    "26.2"    -> "0.153.0+26.2"
+    else      -> "0.103.0+1.21.1"
 }
-// Fabric loader: 26.2's Fabric API requires a newer loader than the 1.20.1/1.21.1 baseline.
+// Fabric loader: 1.21.11 / 26.2's Fabric API requires a newer loader than the 1.20.1/1.21.1 baseline.
 val fabricLoaderVersion = when (mc) {
-    "26.2" -> "0.19.3"
-    else   -> prop("fabric_loader_version")!!
+    "1.21.11" -> "0.17.3"
+    "26.2"    -> "0.19.3"
+    else      -> prop("fabric_loader_version")!!
 }
+// Each jar claims ONLY the exact MC versions it was built for. A tilde range (`~1.21.1`)
+// matches every 1.21.x, which let the 1.21.1 jar load on 1.21.11 and crash at startup with a
+// NoSuchMethodError (issue #269) instead of Fabric's clean "incompatible mod" screen.
+// The trailing `-` also excludes the next version's pre-releases/RCs.
 val minecraftRange = when (mc) {
-    "1.20.1" -> "~1.20.1"
-    "26.2"   -> "~26.2"
-    else     -> "~1.21.1"
+    "1.20.1"  -> ">=1.20.1 <1.20.2-"
+    "1.21.11" -> ">=1.21.11- <1.21.12-"
+    "26.2"    -> "~26.2"
+    else      -> ">=1.21.1 <1.21.2-"
 }
 val javaLevel = when {
     stonecutter.eval(mc, ">=26")     -> 25
