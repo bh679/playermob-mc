@@ -17,7 +17,7 @@ import org.slf4j.Logger;
  * <p>Used by Dungeon Train to exclude "Free Play" (cheated / sandbox) deaths from the echo pool,
  * so a consequence-free run never spawns reincarnated echoes of itself — while still capturing on
  * dev builds. The predicate only gates whether the death is <em>recorded</em>; PlayerMob always
- * runs its own per-life reset either way (see {@code PlayerReincarnation.onDeath}).</p>
+ * runs its own per-life reset either way, once the death is final (see {@code PlayerReincarnation.confirmDeath}).</p>
  *
  * <p>Server-thread only: queried from {@code PlayerReincarnation.onDeath} at the moment of death.
  * Fail-open — any exception the predicate throws is logged and treated as "capture" so a buggy

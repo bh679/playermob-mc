@@ -1715,6 +1715,19 @@
       "released": true,
       "released_in": "v0.147.0",
       "released_at": "2026-12-12T08:43:43Z"
+    },
+    {
+      "id": "no-echo-on-cancelled-death",
+      "version": "0.148.0",
+      "type": "fix",
+      "title": "Echoes no longer come back from deaths you survived",
+      "summary": "Being saved at the last moment, for example by a totem that works through death itself, no longer leaves an echo of you behind, and that life's story carries on as if nothing happened. Real deaths still leave their echo as before.",
+      "highlights": [],
+      "pr": 304,
+      "date": "2026-12-12",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
