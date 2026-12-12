@@ -1712,9 +1712,9 @@
       ],
       "pr": 303,
       "date": "2026-12-12",
-      "released": false,
-      "released_in": null,
-      "released_at": null
+      "released": true,
+      "released_in": "v0.147.0",
+      "released_at": "2026-12-12T08:43:43Z"
     }
   ]
 }
