@@ -42,10 +42,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
-//? if >=26 {
-/*// 26.x renamed ResourceLocation → Identifier, so the namespaced-id argument is IdentifierArgument
-// (same id()/getId() shape). Referenced fully-qualified at the two call sites below.
-*///?} else {
+// 1.21.11 renamed ResourceLocation → Identifier, so the namespaced-id argument is IdentifierArgument
+// (same id()/getId() shape), referenced fully-qualified at the two call sites below.
+//? if <1.21.11 {
 import net.minecraft.commands.arguments.ResourceLocationArgument;
 //?}
 import net.minecraft.network.chat.Component;
@@ -137,7 +136,7 @@ public final class ReincarnateCommand {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext buildContext) {
         dispatcher.register(
             Commands.literal("playermob")
-                //? if >=26 {
+                //? if >=1.21.11 {
                 /*// 26.x replaced the int permission level with PermissionCheck constants;
                 // LEVEL_GAMEMASTERS is the old op-level 2.
                 .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
@@ -258,7 +257,7 @@ public final class ReincarnateCommand {
                     .then(Commands.literal("off").executes(ctx -> setNaturalSpawnMaster(ctx, false)))
                     // Literals bind before the argument, so `on`/`off` above are unambiguous.
                     .then(Commands.argument("mob",
-                            //? if >=26 {
+                            //? if >=1.21.11 {
                             /*net.minecraft.commands.arguments.IdentifierArgument.id()*///?} else {
                             ResourceLocationArgument.id()
                             //?}
@@ -1488,7 +1487,7 @@ public final class ReincarnateCommand {
 
     /** Resolve the {@code "mob"} resource-location argument to its id string (26.x renames the arg type). */
     private static String mobArg(CommandContext<CommandSourceStack> ctx) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return net.minecraft.commands.arguments.IdentifierArgument.getId(ctx, "mob").toString();*///?} else {
         return ResourceLocationArgument.getId(ctx, "mob").toString();
         //?}
@@ -1794,7 +1793,7 @@ public final class ReincarnateCommand {
     /** Resolve the first matched profile, or send a failure and return {@code null}.
      *  26.x's {@code GameProfileArgument.getGameProfiles} returns {@code NameAndId} records
      *  ({@code .id()}/{@code .name()}) instead of authlib {@code GameProfile}s. */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private static net.minecraft.server.players.NameAndId firstProfile(
             CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         Collection<net.minecraft.server.players.NameAndId> profiles =

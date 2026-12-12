@@ -1697,6 +1697,24 @@
       "released": true,
       "released_in": "v0.146.0",
       "released_at": "2026-12-10T16:28:18Z"
+    },
+    {
+      "id": "fabric-1-21-11-support",
+      "version": "0.147.0",
+      "type": "feat",
+      "title": "Fabric 1.21.11 support",
+      "summary": "PlayerMob now runs on Minecraft 1.21.11 with Fabric. Previously the 1.21.1 build would load on 1.21.11 and crash the game on startup.",
+      "highlights": [
+        "New Fabric 1.21.11 download (needs Fabric API 0.141+)",
+        "Fixed: game crashed on startup when the 1.21.1 jar was used on Minecraft 1.21.11",
+        "Each Fabric download now only loads on the Minecraft version it was built for, so a mismatched jar shows Fabric's 'incompatible mod' screen instead of crashing",
+        "Existing 1.21.1 worlds keep their PlayerMob data when upgraded to 1.21.11"
+      ],
+      "pr": 303,
+      "date": "2026-12-12",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }

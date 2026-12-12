@@ -6,7 +6,7 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.DefaultPlayerSkin;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
@@ -47,7 +47,7 @@ public final class SkinCompat {
 
     private SkinCompat() {}
 
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*// 26.x's SkinManager.createLookup(profile, …) returns a Supplier that yields the UUID
     // default skin until its async fetch lands, then flips to the real texture. Cache the
     // Supplier per profile (create it ONCE) and poll it each frame — building a fresh lookup
@@ -64,7 +64,7 @@ public final class SkinCompat {
      * flight. Never returns {@code null}.
      */
     public static PlayerSkinInfo insecureSkin(GameProfile profile) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*PlayerSkin skin = LOOKUPS.computeIfAbsent(profile,
             p -> Minecraft.getInstance().getSkinManager().createLookup(p, false)).get();
         return new PlayerSkinInfo(skin.body().texturePath(), skin.model() == PlayerModelType.SLIM);
@@ -81,7 +81,7 @@ public final class SkinCompat {
     }
 
     /** The generic Steve/Alex default texture (no UUID context). */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*public static Identifier defaultTexture() {
         return DefaultPlayerSkin.getDefaultTexture();
     }
@@ -96,7 +96,7 @@ public final class SkinCompat {
     //?}
 
     /** The default texture for a specific UUID (its deterministic Steve/Alex). */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*public static Identifier defaultTextureFor(UUID id) {
         return DefaultPlayerSkin.get(id).body().texturePath();
     }
@@ -111,7 +111,7 @@ public final class SkinCompat {
     //?}
 
     /** The texture a tab-list {@link PlayerInfo} resolves to, or {@code null}. */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*public static Identifier playerInfoTexture(PlayerInfo info) {
         return info.getSkin().body().texturePath();
     }

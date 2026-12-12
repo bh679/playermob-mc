@@ -1,6 +1,6 @@
 package games.brennan.playermob.skin;
 
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
 *///?} else {
@@ -36,7 +36,7 @@ import java.util.Map;
  * objects). The {@code >=26} branch wires {@link PlayerMobSkinEntry#CODEC} into the base and just
  * collects the decoded values; pre-26 keeps the hand-parse loop.</p>
  */
-//? if >=26 {
+//? if >=1.21.11 {
 /*public class PlayerMobSkinReloadListener extends SimpleJsonResourceReloadListener<PlayerMobSkinEntry> {
 *///?} else {
 public class PlayerMobSkinReloadListener extends SimpleJsonResourceReloadListener {
@@ -47,20 +47,20 @@ public class PlayerMobSkinReloadListener extends SimpleJsonResourceReloadListene
     /** Folder under {@code data/&lt;namespace&gt;/} the listener scans. */
     private static final String FOLDER = "playermob_skins";
 
-    //? if <26 {
+    //? if <1.21.11 {
     /** Vanilla Gson instance is fine — we go straight through the codec from there. */
     private static final Gson GSON = new Gson();
     //?}
 
     public PlayerMobSkinReloadListener() {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*super(PlayerMobSkinEntry.CODEC, FileToIdConverter.json(FOLDER));
         *///?} else {
         super(GSON, FOLDER);
         //?}
     }
 
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*@Override
     protected void apply(Map<Identifier, PlayerMobSkinEntry> resources,
                          ResourceManager resourceManager,

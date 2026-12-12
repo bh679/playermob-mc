@@ -7,7 +7,7 @@ import games.brennan.playermob.compat.RegistryCompat;
 import games.brennan.playermob.menu.PlayerMobMenu;
 import games.brennan.playermob.menu.PlayerMobMenuOpener;
 import net.minecraft.nbt.CompoundTag;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.resources.Identifier;
 *///?} else {
 import net.minecraft.resources.ResourceLocation;
@@ -41,7 +41,7 @@ public final class PlayerMobRegistry {
     public static final String PLAYER_MOB_SPAWN_EGG_PATH = "player_mob_spawn_egg";
     public static final String PLAYER_MOB_MENU_PATH = "player_mob_menu";
 
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*public static final net.minecraft.resources.Identifier PLAYER_MOB_ID =
         RegistryCompat.id(PlayerMob.MOD_ID, PLAYER_MOB_PATH);
 
@@ -131,7 +131,7 @@ public final class PlayerMobRegistry {
         return "player_mob_" + archetype.name().toLowerCase(Locale.ROOT) + "_spawn_egg";
     }
 
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*public static net.minecraft.resources.Identifier archetypeSpawnEggId(Archetype archetype) {
         return RegistryCompat.id(PlayerMob.MOD_ID, archetypeSpawnEggPath(archetype));
     }
@@ -159,7 +159,7 @@ public final class PlayerMobRegistry {
 
     /** The fully-random spawn egg (the original default egg). */
     public static SpawnEggItem createRandomSpawnEgg(EntityType<? extends Mob> type) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*// 26.x: the spawn egg's entity type rides the ENTITY_DATA component; egg colours are
         // data-driven from the item model rather than constructor args. The data tag is empty
         // (a fully-random egg pins nothing) but still names the type via TypedEntityData.

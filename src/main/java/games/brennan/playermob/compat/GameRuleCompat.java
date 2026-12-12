@@ -33,7 +33,7 @@ public final class GameRuleCompat {
 
     /** Whether the {@code mobGriefing} rule is on for {@code level}. */
     public static boolean mobGriefing(Level level) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return level instanceof ServerLevel server
             && server.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.MOB_GRIEFING);
         *///?} else {
@@ -43,7 +43,7 @@ public final class GameRuleCompat {
 
     /** Whether the {@code showDeathMessages} rule is on for {@code level}. */
     public static boolean showDeathMessages(ServerLevel level) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.SHOW_DEATH_MESSAGES);
         *///?} else {
         return level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_SHOWDEATHMESSAGES);

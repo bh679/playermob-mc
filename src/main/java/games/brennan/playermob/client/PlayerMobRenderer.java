@@ -9,11 +9,15 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.model.HumanoidModel;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
+//? if >=26 {
+/^import net.minecraft.client.renderer.state.level.CameraRenderState;
+^///?} else {
+import net.minecraft.client.renderer.state.CameraRenderState;
+//?}
 import net.minecraft.resources.Identifier;
 *///?} else {
 import net.minecraft.client.model.PlayerModel;
@@ -35,7 +39,7 @@ import net.minecraft.world.entity.EntityAttachment;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.item.ItemUseAnimation;
 *///?} else {
 import net.minecraft.world.item.UseAnim;
@@ -44,7 +48,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
 import java.util.Optional;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 *///?}
@@ -98,7 +102,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * reads {@link PlayerMobEntity#SKIN_COUNT} instead.</p>
  */
 @Environment(EnvType.CLIENT)
-//? if >=26 {
+//? if >=1.21.11 {
 /*public final class PlayerMobRenderer
         extends HumanoidMobRenderer<PlayerMobEntity, AvatarRenderState, PlayerModel> {
 *///?} else {
@@ -124,7 +128,7 @@ public final class PlayerMobRenderer
      * {@link PlayerMobEntity#isSkinSlim()} — the same flag that drives the body
      * model swap. Vanilla ships both variants for every default name.
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private static final Identifier[] SKIN_TEXTURES_WIDE = buildSkinTextures("wide");
     private static final Identifier[] SKIN_TEXTURES_SLIM = buildSkinTextures("slim");
     *///?} else {
@@ -149,7 +153,7 @@ public final class PlayerMobRenderer
      * {@code slimModel} is the Alex-style 3-pixel-arm model
      * ({@link ModelLayers#PLAYER_SLIM}).
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private final PlayerModel wideModel;
     private final PlayerModel slimModel;
 
@@ -167,7 +171,7 @@ public final class PlayerMobRenderer
     private final PlayerModel<PlayerMobEntity> slimModel;
     //?}
 
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*public PlayerMobRenderer(EntityRendererProvider.Context ctx) {
         super(ctx,
               new PlayerMobModel(ctx.bakeLayer(ModelLayers.PLAYER), false), // wide
@@ -230,7 +234,7 @@ public final class PlayerMobRenderer
     }
     //?}
 
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*// ---- 26.x EntityRenderState pipeline -------------------------------------------------
     // 1.21.2+ split entity rendering into a render-STATE system: per-frame entity data is
     // snapshotted in extractRenderState (the entity is gone from the draw call); drawing happens
@@ -340,10 +344,17 @@ public final class PlayerMobRenderer
     // Draws the name tag plus, for a Creative observer, the billboarded objective readout
     // beneath it — the 26.x equivalent of the old renderObjectiveReadout(). The ambient mob
     // shows the top objective; the crosshair-focused mob shows the whole goal stack.
+    // (1.21.11 names this hook submitNameTag; 26.x renamed it submitNameDisplay.)
     @Override
-    protected void submitNameDisplay(AvatarRenderState state, PoseStack poseStack,
+    //? if >=26 {
+    /^protected void submitNameDisplay(AvatarRenderState state, PoseStack poseStack,
                                      SubmitNodeCollector collector, CameraRenderState camera) {
         super.submitNameDisplay(state, poseStack, collector, camera);
+    ^///?} else {
+    protected void submitNameTag(AvatarRenderState state, PoseStack poseStack,
+                                 SubmitNodeCollector collector, CameraRenderState camera) {
+        super.submitNameTag(state, poseStack, collector, camera);
+    //?}
         ReadoutSnapshot snapshot = readouts.get(state);
         if (snapshot == null) {
             return;
@@ -417,7 +428,7 @@ public final class PlayerMobRenderer
      * The goal state is computed server-side and synced
      * ({@link PlayerMobEntity#getObjectivesReadout()}); this only formats it.
      */
-    //? if <26 {
+    //? if <1.21.11 {
     private void renderObjectiveReadout(PlayerMobEntity entity, float partialTick,
                                         PoseStack poseStack, MultiBufferSource buffer,
                                         int packedLight) {
@@ -486,7 +497,7 @@ public final class PlayerMobRenderer
      * {@code PlayerRenderer.setModelProperties} + {@code getArmPose}. Pre-26 the poses live on
      * the (shared) model and are set each frame; 26.x moved them onto the per-frame render state.
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private static void applyArmPoses(PlayerMobEntity entity, AvatarRenderState state) {
         HumanoidModel.ArmPose mainPose = armPose(entity, InteractionHand.MAIN_HAND);
         HumanoidModel.ArmPose offPose = armPose(entity, InteractionHand.OFF_HAND);
@@ -531,7 +542,7 @@ public final class PlayerMobRenderer
         if (entity.getUsedItemHand() == hand && entity.getUseItemRemainingTicks() > 0) {
             // 26.x renamed UseAnim → ItemUseAnimation (same constant names); getUseAnimation()
             // returns the renamed type, so the enum reference is guarded.
-            //? if >=26 {
+            //? if >=1.21.11 {
             /*ItemUseAnimation useAnim = stack.getUseAnimation();
             if (useAnim == ItemUseAnimation.BLOCK) return HumanoidModel.ArmPose.BLOCK;
             if (useAnim == ItemUseAnimation.BOW) return HumanoidModel.ArmPose.BOW_AND_ARROW;
@@ -563,7 +574,7 @@ public final class PlayerMobRenderer
         return CrossbowCompat.isCharged(stack);
     }
 
-    //? if <26 {
+    //? if <1.21.11 {
     @Override
     public ResourceLocation getTextureLocation(PlayerMobEntity entity) {
         return resolveSkin(entity);
@@ -579,7 +590,7 @@ public final class PlayerMobRenderer
      * otherwise the bundled vanilla default keyed off SkinIndex (v1 behaviour),
      * clamped defensively to skin 0.
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*public static Identifier resolveSkin(PlayerMobEntity entity) {
     *///?} else {
     public static ResourceLocation resolveSkin(PlayerMobEntity entity) {
@@ -648,7 +659,7 @@ public final class PlayerMobRenderer
      * Builds the per-skin texture table for one arm-model folder ({@code "wide"}
      * or {@code "slim"}). Both folders ship every default name in the vanilla jar.
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private static Identifier[] buildSkinTextures(String folder) {
     *///?} else {
     private static ResourceLocation[] buildSkinTextures(String folder) {
@@ -659,7 +670,7 @@ public final class PlayerMobRenderer
                 + ") must equal PlayerMobEntity.SKIN_COUNT ("
                 + PlayerMobEntity.SKIN_COUNT + ")");
         }
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*Identifier[] arr = new Identifier[SKIN_NAMES.length];
         *///?} else {
         ResourceLocation[] arr = new ResourceLocation[SKIN_NAMES.length];
@@ -698,17 +709,16 @@ public final class PlayerMobRenderer
         }
     }
 
-    //? if >=26 {
-    /*// 26.x renders avatars through the render-state pipeline, where this hook has a different
+    // 1.21.2+ renders avatars through the render-state pipeline, where this hook has a different
     // shape; the swim lean is not wired up on that branch yet.
-    *///?} elif >=1.21.1 {
+    //? if <1.21.11 && >=1.21.1 {
     @Override
     protected void setupRotations(PlayerMobEntity entity, PoseStack poseStack, float bob,
                                   float yBodyRot, float partialTick, float scale) {
         super.setupRotations(entity, poseStack, bob, yBodyRot, partialTick, scale);
         applySwimRotation(entity, poseStack, partialTick);
     }
-    //?} else {
+    //?} else if <1.21.1 {
     /*@Override
     protected void setupRotations(PlayerMobEntity entity, PoseStack poseStack, float bob,
                                   float yBodyRot, float partialTick) {

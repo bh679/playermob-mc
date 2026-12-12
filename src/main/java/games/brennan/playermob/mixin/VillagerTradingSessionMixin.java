@@ -2,7 +2,7 @@ package games.brennan.playermob.mixin;
 
 import games.brennan.playermob.player.ShoppingHooks;
 import net.minecraft.server.level.ServerPlayer;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.npc.villager.AbstractVillager;
 *///?} else {
 import net.minecraft.world.entity.npc.AbstractVillager;

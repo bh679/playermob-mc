@@ -9,7 +9,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.ServerLevelAccessor;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.EntitySpawnReason;
 *///?} else {
 import net.minecraft.world.entity.MobSpawnType;
@@ -61,7 +61,7 @@ public final class NaturalSpawnCompanion {
      * once {@link #shouldSpawn} has passed.
      */
     public static void spawnAlongside(Mob origin, ServerLevelAccessor world, DifficultyInstance difficulty,
-                                      //? if >=26 {
+                                      //? if >=1.21.11 {
                                       /*EntitySpawnReason reason
                                       *///?} else {
                                       MobSpawnType reason
@@ -72,7 +72,7 @@ public final class NaturalSpawnCompanion {
     }
 
     /** The spawn reason the companion PlayerMob is finalized under (a normal, non-event roll). */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private static final EntitySpawnReason COMPANION_REASON = EntitySpawnReason.NATURAL;
     *///?} else {
     private static final MobSpawnType COMPANION_REASON = MobSpawnType.NATURAL;
@@ -97,7 +97,7 @@ public final class NaturalSpawnCompanion {
         // (inhabitedTime 0, moonBrightness 0) but with only chunk-free reads. MC 26.x moved difficulty /
         // time onto LevelData, so the inputs are version-guarded.
         ServerLevel level = world.getLevel();
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*DifficultyInstance difficulty = new DifficultyInstance(
             level.getLevelData().getDifficulty(), level.getLevelData().getGameTime(), 0L, 0.0F);
         *///?} else {
@@ -114,20 +114,20 @@ public final class NaturalSpawnCompanion {
      * if the entity couldn't be created.
      */
     private static boolean materialise(ServerLevelAccessor world, DifficultyInstance difficulty,
-                                       //? if >=26 {
+                                       //? if >=1.21.11 {
                                        /*EntitySpawnReason reason,
                                        *///?} else {
                                        MobSpawnType reason,
                                        //?}
                                        double x, double y, double z, float yRot, float xRot) {
         PlayerMobEntity mob = create(world.getLevel()
-            //? if >=26 {
+            //? if >=1.21.11 {
             /*, reason*///?}
             );
         if (mob == null) {
             return false;
         }
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*mob.snapTo(x, y, z, yRot, xRot);
         *///?} else {
         mob.moveTo(x, y, z, yRot, xRot);
@@ -146,10 +146,10 @@ public final class NaturalSpawnCompanion {
      * spawn reason through so it's created with the same provenance it finalizes under.
      */
     private static PlayerMobEntity create(ServerLevel level
-                                          //? if >=26 {
+                                          //? if >=1.21.11 {
                                           /*, EntitySpawnReason reason*///?}
                                           ) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return PlayerMobRegistry.PLAYER_MOB.create(level, reason);
         *///?} else {
         return PlayerMobRegistry.PLAYER_MOB.create(level);

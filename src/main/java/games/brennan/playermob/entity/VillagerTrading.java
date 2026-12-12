@@ -3,7 +3,7 @@ package games.brennan.playermob.entity;
 import games.brennan.playermob.compat.ItemDataCompat;
 import games.brennan.playermob.mixin.AbstractVillagerTradeInvoker;
 import net.minecraft.world.SimpleContainer;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.npc.villager.AbstractVillager;
 *///?} else {
 import net.minecraft.world.entity.npc.AbstractVillager;

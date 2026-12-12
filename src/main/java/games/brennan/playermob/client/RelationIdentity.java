@@ -7,7 +7,7 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.multiplayer.PlayerInfo;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.resources.Identifier;
 *///?} else {
 import net.minecraft.resources.ResourceLocation;
@@ -40,7 +40,7 @@ final class RelationIdentity {
         if (mc.getConnection() != null) {
             PlayerInfo info = mc.getConnection().getPlayerInfo(id);
             if (info != null) {
-                //? if >=26 {
+                //? if >=1.21.11 {
                 /*return info.getProfile().name(); // authlib 9: GameProfile.getName() → name()
                 *///?} else {
                 return info.getProfile().getName();
@@ -61,7 +61,7 @@ final class RelationIdentity {
      * Resolve a face texture for {@code id}: a tab-list player's skin, else a loaded
      * PlayerMob's skin, else a generic Steve/Alex default.
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*static Identifier faceTexture(UUID id) {
     *///?} else {
     static ResourceLocation faceTexture(UUID id) {

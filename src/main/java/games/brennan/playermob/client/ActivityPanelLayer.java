@@ -11,13 +11,15 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.LightCoordsUtil;
+//? if >=26 {
+/^import net.minecraft.util.LightCoordsUtil;
+^///?}
 *///?} else {
 import games.brennan.playermob.entity.PlayerMobEntity;
 import net.minecraft.client.model.PlayerModel;
@@ -36,13 +38,17 @@ import net.minecraft.resources.ResourceLocation;
  * model space, so it turns with the mob, and scales in and out with the activity blend.
  */
 @Environment(EnvType.CLIENT)
-//? if >=26 {
+//? if >=1.21.11 {
 /*public final class ActivityPanelLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
 
     private static final Identifier CONTAINER_TEXTURE = texture("container");
     private static final Identifier INVENTORY_TEXTURE = texture("inventory");
     private static final Identifier TRADING_TEXTURE = vanillaTradingScreen();
-    private static final int FULL_BRIGHT = LightCoordsUtil.FULL_BRIGHT;
+    //? if >=26 {
+    /^private static final int FULL_BRIGHT = LightCoordsUtil.FULL_BRIGHT;
+    ^///?} else {
+    private static final int FULL_BRIGHT = net.minecraft.client.renderer.LightTexture.FULL_BRIGHT;
+    //?}
 
     public ActivityPanelLayer(RenderLayerParent<AvatarRenderState, PlayerModel> parent) {
         super(parent);
@@ -174,7 +180,7 @@ public final class ActivityPanelLayer
         *///?}
     }
 
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private static Identifier texture(String name) {
     *///?} else {
     private static ResourceLocation texture(String name) {
@@ -187,7 +193,7 @@ public final class ActivityPanelLayer
      * trading player — so an echo at a trader holds up the real thing. Present in every client;
      * 1.20.1 named it {@code villager2.png}.
      */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private static Identifier vanillaTradingScreen() {
     *///?} else {
     private static ResourceLocation vanillaTradingScreen() {

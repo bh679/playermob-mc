@@ -4,7 +4,7 @@ import games.brennan.playermob.PlayerMobRegistry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.DifficultyInstance;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.EntitySpawnReason;
 *///?} else {
 import net.minecraft.world.entity.MobSpawnType;
@@ -27,7 +27,7 @@ public final class PlayerMobSummon {
     private PlayerMobSummon() {}
 
     /** A command-issued spawn — never {@code EVENT}, so it neither reincarnates nor spawns a friend pair. */
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*private static final EntitySpawnReason SUMMON_REASON = EntitySpawnReason.COMMAND;
     *///?} else {
     private static final MobSpawnType SUMMON_REASON = MobSpawnType.COMMAND;
@@ -43,7 +43,7 @@ public final class PlayerMobSummon {
         if (mob == null) {
             return null;
         }
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*mob.snapTo(x, y, z, yRot, 0.0F);
         *///?} else {
         mob.moveTo(x, y, z, yRot, 0.0F);
@@ -62,7 +62,7 @@ public final class PlayerMobSummon {
     }
 
     private static PlayerMobEntity create(ServerLevel level) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return PlayerMobRegistry.PLAYER_MOB.create(level, SUMMON_REASON);
         *///?} else {
         return PlayerMobRegistry.PLAYER_MOB.create(level);

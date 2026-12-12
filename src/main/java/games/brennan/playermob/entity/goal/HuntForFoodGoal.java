@@ -42,7 +42,7 @@ public final class HuntForFoodGoal extends NearestAttackableTargetGoal<Animal> {
         // 26.x changed the target selector from Predicate<LivingEntity> to a two-arg
         // TargetingConditions.Selector (entity, ServerLevel); the level is unused here.
         super(mob, Animal.class, 10, true, false,
-            //? if >=26 {
+            //? if >=1.21.11 {
             /*(candidate, serverLevel) -> ForagePolicy.isHuntableFoodAnimal(candidate)
                 && TrainConfinement.allowsTarget(mob, candidate));
             *///?} else {

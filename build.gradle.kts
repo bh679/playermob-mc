@@ -46,6 +46,14 @@ if (obfuscated) {
 
 repositories {
     mavenCentral()
+    // Intermediary mappings only live on maven.fabricmc.net. Without this Gradle asks Maven
+    // Central (incl. the copy Loom registers) first, and Central's rate limit (HTTP 429) on
+    // shared CI runners fails the build instead of falling through to the Fabric maven.
+    // exclusiveContent pins the module to one repo across ALL of the project's repositories.
+    exclusiveContent {
+        forRepository { maven("https://maven.fabricmc.net/") }
+        filter { includeModule("net.fabricmc", "intermediary") }
+    }
     maven("https://maven.neoforged.net/releases/")
 }
 

@@ -79,7 +79,7 @@ public final class ItemDataCompat {
      */
     public static void applyFoodEffects(ItemStack stack, FoodProperties food, LivingEntity target,
                                         net.minecraft.util.RandomSource random) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*net.minecraft.world.item.component.Consumable consumable =
             stack.get(DataComponents.CONSUMABLE);
         if (consumable == null) return;
@@ -117,7 +117,7 @@ public final class ItemDataCompat {
      */
     public static net.minecraft.sounds.SoundEvent eatingSound(ItemStack stack,
                                                               net.minecraft.sounds.SoundEvent fallback) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*net.minecraft.world.item.component.Consumable consumable =
             stack.get(DataComponents.CONSUMABLE);
         if (consumable != null) {
@@ -195,7 +195,7 @@ public final class ItemDataCompat {
      * getter, so the defaults are read straight off the item's component map.
      */
     private static ItemAttributeModifiers defaultModifiers(ItemStack stack) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return stack.getItem().components()
             .getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
         *///?} else {

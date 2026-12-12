@@ -134,7 +134,7 @@ public final class PlayerMobMeleeAttackGoal extends Goal {
             ticksUntilNextAttack = ATTACK_INTERVAL_TICKS;
             stepSide = -stepSide;
             mob.swing(InteractionHand.MAIN_HAND);
-            //? if >=26 {
+            //? if >=1.21.11 {
             /*mob.doHurtTarget((net.minecraft.server.level.ServerLevel) mob.level(), target);
             *///?} else {
             mob.doHurtTarget(target);

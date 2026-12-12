@@ -2,7 +2,7 @@ package games.brennan.playermob.compat;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.resources.Identifier;
 *///?} else {
 import net.minecraft.resources.ResourceLocation;
@@ -22,7 +22,7 @@ import net.minecraft.resources.ResourceLocation;
  * <p>Produced by {@link SkinCompat#insecureSkin}; client-only.</p>
  */
 @Environment(EnvType.CLIENT)
-//? if >=26 {
+//? if >=1.21.11 {
 /*public record PlayerSkinInfo(Identifier texture, boolean slim) {
 }
 *///?} else {

@@ -21,10 +21,10 @@ stonecutter {
     kotlinController = true
     create(rootProject) {
         // Root `src/` is the Architectury 'common' module. Each loader is a branch.
-        versions("1.20.1", "1.21.1", "26.2")
+        versions("1.20.1", "1.21.1", "1.21.11", "26.2")
         vcsVersion = "1.21.1"
-        branch("fabric")  // all three (inherits the root version list)
-        // Forge dropped off 26.x → Forge targets 1.20.1 + 1.21.1 only.
+        branch("fabric")  // every version (inherits the root version list)
+        // Forge dropped off 26.x → Forge targets 1.20.1 + 1.21.1 only. 1.21.11 is Fabric-only for now.
         branch("forge") { versions("1.20.1", "1.21.1") }
         // NeoForge only published a standalone `net.neoforged:neoforge` artifact from
         // 1.20.2 onward — for 1.20.1 it was a Forge fork (binary-compatible with Forge

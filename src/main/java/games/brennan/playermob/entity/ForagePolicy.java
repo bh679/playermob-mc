@@ -5,7 +5,7 @@ import net.minecraft.core.component.DataComponents;
 //?}
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Animal;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.animal.chicken.Chicken;
 import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.animal.pig.Pig;

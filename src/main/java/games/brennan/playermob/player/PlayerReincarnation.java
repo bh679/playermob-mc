@@ -105,7 +105,7 @@ public final class PlayerReincarnation {
      * renaming {@code getName()} → {@code name()}.
      */
     private static String profileName(ServerPlayer player) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*return player.getGameProfile().name();
         *///?} else {
         return player.getGameProfile().getName();
@@ -122,7 +122,7 @@ public final class PlayerReincarnation {
             // Settle the reflex windows still open (actions, pace, unresolved first hits) into the
             // live record before it is read, and forget this life's timers.
             ReflexHooks.onPlayerDeath(player);
-            //? if >=26 {
+            //? if >=1.21.11 {
             /*ServerLevel level = player.level(); // 26.x: ServerPlayer.serverLevel() → level()
             *///?} else {
             ServerLevel level = player.serverLevel();
@@ -270,7 +270,7 @@ public final class PlayerReincarnation {
     // ---- snapshot building ------------------------------------------------
 
     private static CompoundTag buildSnapshot(ServerLevel level, ServerPlayer player, PlayerLifeRecord record) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*PlayerMobEntity ghost = PlayerMobRegistry.PLAYER_MOB.create(
             level, net.minecraft.world.entity.EntitySpawnReason.MOB_SUMMONED);
         *///?} else {
@@ -339,7 +339,7 @@ public final class PlayerReincarnation {
     private static void applySkin(PlayerMobEntity ghost, ServerPlayer player) {
         String url = "";
         try {
-            //? if >=26 {
+            //? if >=1.21.11 {
             /*// 26.x: Entity.getServer() removed (reach it via level().getServer()), and
             // MinecraftServer.getSessionService() moved to services().sessionService().
             MinecraftProfileTexture skin = player.level().getServer().services().sessionService()
@@ -388,7 +388,7 @@ public final class PlayerReincarnation {
         Inventory inv = player.getInventory();
         List<ItemStack> foods = new ArrayList<>();
         List<ItemStack> other = new ArrayList<>();
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*// 26.x made Inventory.items / selected private; the main inventory list is
         // getNonEquipmentItems() and the held slot is getSelectedSlot().
         net.minecraft.core.NonNullList<ItemStack> items = inv.getNonEquipmentItems();

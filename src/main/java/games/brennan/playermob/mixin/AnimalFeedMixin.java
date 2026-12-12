@@ -4,7 +4,7 @@ import games.brennan.playermob.player.PlayerLifeRecord;
 import games.brennan.playermob.player.PlayerLifeStore;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.Mob;
 *///?}
 import net.minecraft.world.entity.animal.Animal;
@@ -31,7 +31,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *
  * <p>Horses and their kin eat through their own path — see {@link AbstractHorseFeedMixin}.</p>
  */
-//? if >=26 {
+//? if >=1.21.11 {
 /*@Mixin(Mob.class)
 *///?} else {
 @Mixin(Animal.class)

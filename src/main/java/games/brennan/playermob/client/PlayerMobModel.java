@@ -4,7 +4,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.entity.HumanoidArm;
-//? if >=26 {
+//? if >=1.21.11 {
 /*import games.brennan.playermob.entity.MobActivity;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -21,7 +21,7 @@ import net.minecraft.world.entity.LivingEntity;
  * vanilla's, untouched when the activity blend is zero.
  */
 @Environment(EnvType.CLIENT)
-//? if >=26 {
+//? if >=1.21.11 {
 /*public final class PlayerMobModel extends PlayerModel {
 
     // Render state for a PlayerMob: the vanilla avatar state plus the activity snapshot taken in

@@ -90,7 +90,7 @@ public final class EatFoodGoal extends Goal implements DescribableGoal {
         mob.setItemSlot(EquipmentSlot.OFFHAND, portion);
 
         // Opening "om" — vanilla plays the same sound on first bite for players.
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*// 26.x removed LivingEntity.getEatingSound; the eating sound rides the CONSUMABLE
         // component now (falling back to the generic eat sound for non-component food).
         // SoundEvents.GENERIC_EAT is a Holder<SoundEvent> in 26.x, so unwrap with value().

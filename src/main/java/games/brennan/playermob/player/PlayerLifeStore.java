@@ -3,7 +3,7 @@ package games.brennan.playermob.player;
 import com.mojang.logging.LogUtils;
 import games.brennan.playermob.compat.NbtCompat;
 import games.brennan.playermob.compat.PetSnapshots;
-//? if <26 {
+//? if <1.21.11 {
 import net.minecraft.core.HolderLookup;
 //?}
 import net.minecraft.nbt.CompoundTag;
@@ -16,6 +16,9 @@ import net.minecraft.world.level.saveddata.SavedData;
 //? if >=26 {
 /*import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.level.storage.SavedDataStorage;
+*///?} else if >=1.21.11 {
+/*import net.minecraft.world.level.saveddata.SavedDataType;
+import net.minecraft.world.level.storage.DimensionDataStorage;
 *///?} else {
 import net.minecraft.world.level.storage.DimensionDataStorage;
 //?}
@@ -76,14 +79,20 @@ public final class PlayerLifeStore extends SavedData {
 
     public PlayerLifeStore() {}
 
-    //? if >=26 {
+    //? if >=1.21.11 {
     /*// 26.x SavedData is codec-based: the SavedDataType bundles the id, constructor, and a
     // Codec<PlayerLifeStore>. We reuse the existing CompoundTag (de)serialisation by mapping
     // CompoundTag.CODEC through saveToTag/loadFromTag — same on-disk bytes as earlier versions,
     // so worlds round-trip cleanly. (DataFixTypes.LEVEL is the generic catch-all fixer type.)
+    // 1.21.11 keys SavedDataType by the bare file name (data/<DATA_NAME>.dat, same file as
+    // 1.21.1); 26.x keys it by a namespaced Identifier.
     private static final SavedDataType<PlayerLifeStore> TYPE = new SavedDataType<>(
-        games.brennan.playermob.compat.RegistryCompat.id(
+        //? if >=26 {
+        /^games.brennan.playermob.compat.RegistryCompat.id(
             games.brennan.playermob.PlayerMob.MOD_ID, DATA_NAME),
+        ^///?} else {
+        DATA_NAME,
+        //?}
         PlayerLifeStore::new,
         net.minecraft.nbt.CompoundTag.CODEC.xmap(
             PlayerLifeStore::loadFromTag,
@@ -95,6 +104,9 @@ public final class PlayerLifeStore extends SavedData {
     public static PlayerLifeStore get(ServerLevel level) {
         //? if >=26 {
         /*SavedDataStorage storage = level.getServer().overworld().getDataStorage();
+        return storage.computeIfAbsent(TYPE);
+        *///?} else if >=1.21.11 {
+        /*DimensionDataStorage storage = level.getServer().overworld().getDataStorage();
         return storage.computeIfAbsent(TYPE);
         *///?} else {
         DimensionDataStorage storage = level.getServer().overworld().getDataStorage();
@@ -144,7 +156,7 @@ public final class PlayerLifeStore extends SavedData {
      */
     public static void record(ServerPlayer player, PlayerLifeRecord.Signal signal, float magnitude,
                               boolean defensive) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*// 26.x renamed ServerPlayer.serverLevel() → level() (still returns ServerLevel).
         get(player.level()).credit(player.getUUID(), signal, magnitude, defensive);
         *///?} else {
@@ -155,7 +167,7 @@ public final class PlayerLifeStore extends SavedData {
     /** Apply one reflex sample to a survival player's live record (see {@link ReflexTally}). */
     public static void recordReflex(ServerPlayer player,
                                     java.util.function.UnaryOperator<ReflexTally> update) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*get(player.level()).creditReflex(player.getUUID(), update);
         *///?} else {
         get(player.serverLevel()).creditReflex(player.getUUID(), update);
@@ -182,7 +194,7 @@ public final class PlayerLifeStore extends SavedData {
     /** Apply {@code update} to a survival player's live shopping tally (see {@link ShoppingHooks}). */
     public static void recordShopping(ServerPlayer player,
                                       java.util.function.UnaryOperator<ShoppingTally> update) {
-        //? if >=26 {
+        //? if >=1.21.11 {
         /*get(player.level()).creditShopping(player.getUUID(), update);
         *///?} else {
         get(player.serverLevel()).creditShopping(player.getUUID(), update);
@@ -228,7 +240,7 @@ public final class PlayerLifeStore extends SavedData {
      */
     public static void recordPet(ServerPlayer owner, Entity pet) {
         try {
-            //? if >=26 {
+            //? if >=1.21.11 {
             /*ServerLevel level = owner.level();
             *///?} else {
             ServerLevel level = owner.serverLevel();
@@ -302,7 +314,7 @@ public final class PlayerLifeStore extends SavedData {
 
     // ---- persistence ------------------------------------------------------
 
-    //? if <26 {
+    //? if <1.21.11 {
     //? if >=1.21.1 {
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
@@ -372,7 +384,7 @@ public final class PlayerLifeStore extends SavedData {
         return tag;
     }
 
-    //? if <26 {
+    //? if <1.21.11 {
     //? if >=1.21.1 {
     public static PlayerLifeStore load(CompoundTag tag, HolderLookup.Provider registries) {
     //?} else {
