@@ -3014,11 +3014,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             case ProfileEditButtons.SKIN_PREV -> stepBundledSkin(-1);
             case ProfileEditButtons.SKIN_NEXT -> stepBundledSkin(1);
             case ProfileEditButtons.SKIN_SLIM -> setSkinSlim(!isSkinSlim());
-            case ProfileEditButtons.SKIN_FROM_NAME -> {
-                if (hasCustomName()) {
-                    applyEditorSkinName(getCustomName().getString(), found -> { });
-                }
-            }
+            // SKIN_FROM_NAME is handled by the menu: it has the player to tell when no skin is found.
             case ProfileEditButtons.CHANNELS_CLEAR -> traits.clearChannelSpeeds();
             default -> { }
         }

@@ -353,9 +353,28 @@ public class PlayerMobMenu extends AbstractContainerMenu {
         if (mob == null || !player.isCreative()) {
             return false;
         }
+        if (id == ProfileEditButtons.SKIN_FROM_NAME) {
+            skinFromName(player);
+            return true;
+        }
         return mob.applyTraitEditButton(id) || mob.applyFeelingEditButton(id)
             || mob.applyLinkEditButton(id) || handlePickerButton(id)
             || mob.applyProfileEditButton(id);
+    }
+
+    /** Copy the skin of the player the mob is named after, telling {@code player} if there is none. */
+    private void skinFromName(Player player) {
+        if (!mob.hasCustomName()) {
+            player.displayClientMessage(net.minecraft.network.chat.Component.literal("Name the mob first"), true);
+            return;
+        }
+        String name = mob.getCustomName().getString();
+        mob.applyEditorSkinName(name, found -> {
+            if (!found) {
+                player.displayClientMessage(
+                    net.minecraft.network.chat.Component.literal("No skin found for " + name), true);
+            }
+        });
     }
 
     @Override
