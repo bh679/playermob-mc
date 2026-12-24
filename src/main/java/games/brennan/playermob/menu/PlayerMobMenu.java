@@ -7,6 +7,7 @@ import games.brennan.playermob.PlayerMobRegistry;
 import games.brennan.playermob.compat.PlayerMobItemReleaseHooks;
 import games.brennan.playermob.entity.LinkEditButtons;
 import games.brennan.playermob.entity.PlayerMobEntity;
+import games.brennan.playermob.entity.ProfileEditButtons;
 import games.brennan.playermob.entity.RelationPickerButtons;
 //? if >=1.21.11 {
 /*import net.minecraft.resources.Identifier;
@@ -22,6 +23,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
@@ -91,6 +93,13 @@ public class PlayerMobMenu extends AbstractContainerMenu {
     private List<UUID> candidateUuids = List.of();
 
     /**
+     * Synced profile editor values (see {@code ProfileEditButtons.SLOT_*}). Server-side it reads
+     * the live mob, so vanilla's per-tick data sync publishes every edit; the client holds the
+     * last values it was sent.
+     */
+    private final ContainerData profileData;
+
+    /**
      * Server-side constructor — binds directly to the live {@code mob}.
      */
     public PlayerMobMenu(int syncId, Inventory playerInv, PlayerMobEntity mob) {
@@ -110,6 +119,10 @@ public class PlayerMobMenu extends AbstractContainerMenu {
         addBackpackSlots();
         addPlayerInventory(playerInv);
         addDataSlots(candidateData);
+        this.profileData = mob != null && !mob.level().isClientSide()
+            ? new LiveProfileData(mob)
+            : new SimpleContainerData(ProfileEditButtons.SLOT_COUNT);
+        addDataSlots(profileData);
         if (mob != null && !mob.level().isClientSide()) {
             rescanCandidates();
             // A read in progress ends now, so the viewer never sees (or takes) a borrowed book.
@@ -157,6 +170,35 @@ public class PlayerMobMenu extends AbstractContainerMenu {
      */
     public List<Integer> candidateEntityIds() {
         return RelationCandidates.read(candidateData);
+    }
+
+    /** Client: the profile editor value last synced for {@code slot} ({@code ProfileEditButtons.SLOT_*}). */
+    public int profileValue(int slot) {
+        return profileData.get(slot);
+    }
+
+    /** Server view of the profile values: always the mob's current state, never a stored copy. */
+    private static final class LiveProfileData implements ContainerData {
+        private final PlayerMobEntity mob;
+
+        private LiveProfileData(PlayerMobEntity mob) {
+            this.mob = mob;
+        }
+
+        @Override
+        public int get(int index) {
+            return mob.profileEditValue(index);
+        }
+
+        @Override
+        public void set(int index, int value) {
+            // Edits arrive as button clicks; nothing writes through the data slots.
+        }
+
+        @Override
+        public int getCount() {
+            return ProfileEditButtons.SLOT_COUNT;
+        }
     }
 
     // ---- Add-relation picker (server) --------------------------------------
@@ -311,8 +353,35 @@ public class PlayerMobMenu extends AbstractContainerMenu {
         if (mob == null || !player.isCreative()) {
             return false;
         }
+        if (id == ProfileEditButtons.SKIN_FROM_NAME) {
+            skinFromName(player);
+            return true;
+        }
         return mob.applyTraitEditButton(id) || mob.applyFeelingEditButton(id)
-            || mob.applyLinkEditButton(id) || handlePickerButton(id);
+            || mob.applyLinkEditButton(id) || handlePickerButton(id)
+            || mob.applyProfileEditButton(id);
+    }
+
+    /** Copy the skin of the player the mob is named after, telling {@code player} if there is none. */
+    private void skinFromName(Player player) {
+        if (!mob.hasCustomName()) {
+            actionBar(player, "Name the mob first");
+            return;
+        }
+        String name = mob.getCustomName().getString();
+        mob.applyEditorSkinName(name, found -> {
+            if (!found) {
+                actionBar(player, "No skin found for " + name);
+            }
+        });
+    }
+
+    private static void actionBar(Player player, String text) {
+        //? if >=26 {
+        /*player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(text));
+        *///?} else {
+        player.displayClientMessage(net.minecraft.network.chat.Component.literal(text), true);
+        //?}
     }
 
     @Override

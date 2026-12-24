@@ -145,6 +145,7 @@ public final class ReincarnateCommand {
                 //?}
                 .then(orderTree(buildContext))
                 .then(stayTree())
+                .then(PlayerMobEditCommand.tree())
                 .then(Commands.literal("reincarnate")
                     .then(Commands.argument("player", GameProfileArgument.gameProfile())
                         .executes(ReincarnateCommand::reincarnate)))

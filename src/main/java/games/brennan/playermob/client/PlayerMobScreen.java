@@ -3,6 +3,9 @@ package games.brennan.playermob.client;
 import games.brennan.playermob.entity.FeelingEditButtons;
 import games.brennan.playermob.entity.LinkEditButtons;
 import games.brennan.playermob.entity.PlayerMobEntity;
+import games.brennan.playermob.entity.ProfileEditButtons;
+import games.brennan.playermob.entity.ReactionChannel;
+import games.brennan.playermob.player.PlayerMobEditCommand;
 import games.brennan.playermob.entity.TraitEditButtons;
 import games.brennan.playermob.menu.PlayerMobMenu;
 import games.brennan.playermob.menu.RelationCandidates;
@@ -17,6 +20,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
 //?}
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -96,12 +100,23 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
     private static final int TRAIT_ROW_PITCH = 23;
 
     /**
+     * The profile rows under the three trait bars (Reading, Writing, Shopping) have no bar, so
+     * they sit closer: {@value #PROFILE_ROW_PITCH}px each.
+     */
+    private static final int PROFILE_ROWS = 3;
+    private static final int PROFILE_ROW_PITCH = 13;
+
+    /**
      * Window height. The disposition panel was tuned to fill a 186px window exactly with two
      * trait rows and {@link #MAX_RELATIONSHIP_ROWS} relationships, so the third trait row costs
      * one {@link #TRAIT_ROW_PITCH}. Growing the window rather than compressing the rows keeps
      * every existing row at its tuned spacing.
+     *
+     * <p>The profile rows and the edit strip under the hotbar take it to {@value}px, which is
+     * the ceiling: the game never lays a GUI out less than 240px tall, and a taller window
+     * would lose its top and bottom edges at that size.</p>
      */
-    private static final int WINDOW_HEIGHT = 186 + TRAIT_ROW_PITCH;
+    private static final int WINDOW_HEIGHT = 238;
     /** The "Inventory" label's y in the original 186px window — pinned, see the constructor. */
     private static final int INVENTORY_LABEL_Y = 186 - 94;
 
@@ -114,8 +129,45 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
     private static final int FRIEND_BAR_DY = 49;
     private static final int REACT_LABEL_DY = 58;
     private static final int REACT_BAR_DY = 72;
-    private static final int REL_HEADER_DY = 81;
-    private static final int REL_ROWS_DY = 92;
+    private static final int READING_DY = 81;
+    private static final int WRITING_DY = READING_DY + PROFILE_ROW_PITCH;
+    private static final int SHOPPING_DY = WRITING_DY + PROFILE_ROW_PITCH;
+    private static final int REL_HEADER_DY = 81 + PROFILE_ROWS * PROFILE_ROW_PITCH;
+    private static final int REL_ROWS_DY = REL_HEADER_DY + 11;
+
+    // ---- Edit strip: below the hotbar, shown in edit mode. Name and skin. ----
+    private static final int STRIP_X = 8;
+    private static final int STRIP_FIELD_X = 34;
+    private static final int STRIP_RIGHT = 168;
+    private static final int STRIP_ROW_H = 12;
+    private static final int STRIP_PITCH = 13;
+    private static final int NAME_Y = 183;
+    private static final int SKIN_Y = NAME_Y + STRIP_PITCH;
+    private static final int SKIN_TYPED_Y = SKIN_Y + STRIP_PITCH;
+    private static final int SKIN_ARROW_W = 12;
+    private static final int SLIM_W = 50;
+    private static final int USE_SKIN_W = 26;
+    private static final int FROM_NAME_W = 60;
+
+    // ---- The two inventories: the mob's on top, the viewer's below, each in its own tinted band ----
+    private static final int BAND_LEFT = 4;
+    private static final int BAND_RIGHT = INVENTORY_WIDTH - 4;
+    private static final int MOB_BAND_TOP = 3;
+    private static final int MOB_BAND_BOTTOM = 89;
+    private static final int OWN_BAND_TOP = 90;
+    private static final int OWN_BAND_BOTTOM = 181;
+    private static final int MOB_BAND_COLOR = 0x38C8862A;
+    private static final int OWN_BAND_COLOR = 0x382A6AC8;
+    private static final int MOB_HEADER_COLOR = 0xFF7A4A10;
+    private static final int OWN_HEADER_COLOR = 0xFF1F4688;
+    private static final int MOB_HEADER_Y = 6;
+    /** Far above the window: where the two vanilla labels go so this screen can draw its own. */
+    private static final int OFF_SCREEN = -1000;
+    /** Longest player name Mojang allows; the typed-skin box takes no more. */
+    private static final int MAX_SKIN_NAME = 16;
+    private static final int KEY_ESCAPE = 256;
+    private static final int KEY_ENTER = 257;
+    private static final int KEY_NUMPAD_ENTER = 335;
 
     // Trait edit cluster: [-] value [+], right-aligned to the bar's right edge.
     private static final int BUTTON_SIZE = 12;
@@ -166,6 +218,23 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
     /** The add-relation picker's state + widgets; survives re-init so a resize keeps it open. */
     private final RelationPicker picker = new RelationPicker(
         this::sendButton, this::addRenderableWidget, this::removeWidget);
+    /** The reaction parts panel; shares the objectives column with {@link #picker}, one at a time. */
+    private final ReactionPartsPanel parts = new ReactionPartsPanel(
+        this::sendButton, this::addRenderableWidget);
+    /** Opens {@link #parts}; on the Reaction line, hidden unless {@link #editMode}. */
+    private Button partsButton;
+    private Button slimToggle;
+    /** Every widget of the edit strip, shown only in {@link #editMode}. */
+    private final List<net.minecraft.client.gui.components.AbstractWidget> stripWidgets = new ArrayList<>();
+    /** Whether {@link #editMode} has had its starting value picked (once, not per re-init). */
+    private boolean editModeSeeded;
+    private EditBox nameBox;
+    private EditBox skinNameBox;
+    /** Text of the two boxes, kept across a re-init (resize). {@code null} = seed from the mob. */
+    private String nameDraft;
+    private String skinNameDraft = "";
+    /** The name the server was last told; a different box value is sent when the box is left. */
+    private String sentName;
 
     public PlayerMobScreen(PlayerMobMenu menu, Inventory playerInv, Component title) {
         //? if >=26 {
@@ -182,7 +251,10 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         // Pinned to the slot grid, NOT derived from imageHeight: the menu's slot coordinates are
         // absolute, so growing the window for a third trait row must not drag the "Inventory"
         // label away from the slots it labels. The extra height shows as a strip below the hotbar.
-        this.inventoryLabelY = INVENTORY_LABEL_Y;
+        // Both vanilla labels ("Inventory" and the menu title) are replaced by the headers this
+        // screen draws itself, which say whose slots they sit over (see drawInventoryHeaders).
+        this.inventoryLabelY = OFF_SCREEN;
+        this.titleLabelY = OFF_SCREEN;
     }
 
     /**
@@ -198,20 +270,187 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         if (this.menu.getMob() == null) {
             return;
         }
+        if (!editModeSeeded) {
+            // A posed mob (no AI) is one being authored, not met in the wild: open ready to edit.
+            editModeSeeded = true;
+            editMode = this.menu.getMob().isNoAi();
+        }
         int top = this.topPos + PANEL_TOP;
         addEditToggle(top);
         traitButtons.clear();
         addTraitButtons(top + FF_LABEL_DY, TraitEditButtons.FIGHT_FLIGHT_DOWN, TraitEditButtons.FIGHT_FLIGHT_UP);
         addTraitButtons(top + FRIEND_LABEL_DY, TraitEditButtons.FRIENDLINESS_DOWN, TraitEditButtons.FRIENDLINESS_UP);
         addTraitButtons(top + REACT_LABEL_DY, TraitEditButtons.REACTION_SPEED_DOWN, TraitEditButtons.REACTION_SPEED_UP);
+        addTraitButtons(top + READING_DY, ProfileEditButtons.READING_DOWN, ProfileEditButtons.READING_UP);
+        addTraitButtons(top + WRITING_DY, ProfileEditButtons.WRITING_DOWN, ProfileEditButtons.WRITING_UP);
+        addTraitButtons(top + SHOPPING_DY, ProfileEditButtons.SHOPPING_DOWN, ProfileEditButtons.SHOPPING_UP);
+        addProfileToggles(top);
         rebuildRelationshipButtons();
         addAddRelationButton(top);
         picker.init(this.leftPos + OBJECTIVES_X, this.topPos);
+        parts.init(this.leftPos + OBJECTIVES_X, this.topPos);
+        addNameAndSkinStrip();
+    }
+
+    /** The Parts button on the Reaction line. */
+    private void addProfileToggles(int top) {
+        int x = this.leftPos + PANEL_X;
+        partsButton = Button.builder(Component.literal("Parts"), b -> openParts())
+            .bounds(x + this.font.width("Reaction") + 4, top + REACT_LABEL_DY - 2, 30, BUTTON_SIZE)
+            .tooltip(Tooltip.create(Component.literal("Set reaction speed per kind of action")))
+            .build();
+        partsButton.visible = editMode;
+        addRenderableWidget(partsButton);
+    }
+
+    private void openParts() {
+        picker.close();
+        parts.open();
+    }
+
+    /**
+     * The edit strip below the hotbar: the name box, the skin controls (step through the bundled
+     * skins, slim arms, copy the skin of a typed player or of the player the mob is named after).
+     * Shown in edit mode only, like the trait arrows.
+     */
+    private void addNameAndSkinStrip() {
+        PlayerMobEntity mob = this.menu.getMob();
+        int left = this.leftPos;
+        int top = this.topPos;
+        stripWidgets.clear();
+        if (nameDraft == null) {
+            nameDraft = mob.hasCustomName() ? mob.getCustomName().getString() : "";
+            sentName = nameDraft;
+        }
+        nameBox = new EditBox(this.font, left + STRIP_FIELD_X, top + NAME_Y,
+            STRIP_RIGHT - STRIP_FIELD_X, STRIP_ROW_H, Component.literal("Name"));
+        nameBox.setMaxLength(PlayerMobEditCommand.MAX_NAME_LENGTH);
+        nameBox.setValue(nameDraft);
+        nameBox.setResponder(text -> nameDraft = text);
+        strip(nameBox);
+
+        strip(Button.builder(Component.literal("<"), b -> sendButton(ProfileEditButtons.SKIN_PREV))
+            .bounds(left + STRIP_FIELD_X, top + SKIN_Y, SKIN_ARROW_W, STRIP_ROW_H).build());
+        int nextX = STRIP_RIGHT - SLIM_W - 2 - SKIN_ARROW_W;
+        strip(Button.builder(Component.literal(">"), b -> sendButton(ProfileEditButtons.SKIN_NEXT))
+            .bounds(left + nextX, top + SKIN_Y, SKIN_ARROW_W, STRIP_ROW_H).build());
+        slimToggle = Button.builder(slimLabel(), b -> sendButton(ProfileEditButtons.SKIN_SLIM))
+            .bounds(left + STRIP_RIGHT - SLIM_W, top + SKIN_Y, SLIM_W, STRIP_ROW_H)
+            .tooltip(Tooltip.create(Component.literal("Slim arms"))).build();
+        strip(slimToggle);
+
+        int useX = STRIP_RIGHT - FROM_NAME_W - 2 - USE_SKIN_W;
+        skinNameBox = new EditBox(this.font, left + STRIP_X, top + SKIN_TYPED_Y,
+            useX - 2 - STRIP_X, STRIP_ROW_H, Component.literal("Player name"));
+        skinNameBox.setMaxLength(MAX_SKIN_NAME);
+        skinNameBox.setValue(skinNameDraft);
+        skinNameBox.setResponder(text -> skinNameDraft = text);
+        skinNameBox.setHint(Component.literal("Player"));
+        skinNameBox.setTooltip(Tooltip.create(Component.literal("A player's name: Use copies their skin")));
+        strip(skinNameBox);
+        strip(Button.builder(Component.literal("Use"), b -> useTypedSkin())
+            .bounds(left + useX, top + SKIN_TYPED_Y, USE_SKIN_W, STRIP_ROW_H)
+            .tooltip(Tooltip.create(Component.literal("Copy the skin of the player typed in the box")))
+            .build());
+        strip(Button.builder(Component.literal("From name"), b -> skinFromName())
+            .bounds(left + STRIP_RIGHT - FROM_NAME_W, top + SKIN_TYPED_Y, FROM_NAME_W, STRIP_ROW_H)
+            .tooltip(Tooltip.create(Component.literal("Copy the skin of the player this mob is named after")))
+            .build());
+    }
+
+    private void strip(net.minecraft.client.gui.components.AbstractWidget widget) {
+        widget.visible = editMode;
+        stripWidgets.add(widget);
+        addRenderableWidget(widget);
+    }
+
+    private Component slimLabel() {
+        PlayerMobEntity mob = this.menu.getMob();
+        return Component.literal(mob != null && mob.isSkinSlim() ? "Slim: on" : "Slim: off");
+    }
+
+    /** Tell the server the name in the box, if it changed since the last time. */
+    private void commitName() {
+        if (nameDraft == null || nameDraft.trim().equals(sentName == null ? "" : sentName.trim())) {
+            return;
+        }
+        sentName = nameDraft;
+        String text = nameDraft.trim();
+        sendCommand(text.isEmpty() ? "playermob edit name" : "playermob edit name " + text);
+    }
+
+    private void skinFromName() {
+        commitName(); // the server reads the mob's name, so it must have the box's text first
+        sendButton(ProfileEditButtons.SKIN_FROM_NAME);
+    }
+
+    private void useTypedSkin() {
+        String player = skinNameDraft == null ? "" : skinNameDraft.trim();
+        if (!player.isEmpty() && player.indexOf(' ') < 0) {
+            sendCommand("playermob edit skin " + player);
+        }
+    }
+
+    /** The two text edits go as commands: the button channel only carries a number. */
+    private void sendCommand(String command) {
+        if (this.minecraft != null && this.minecraft.player != null) {
+            this.minecraft.player.connection.sendCommand(command);
+        }
+    }
+
+    private boolean typing() {
+        return (nameBox != null && nameBox.isFocused()) || (skinNameBox != null && skinNameBox.isFocused());
+    }
+
+    /** Enter in a box applies it. */
+    private void applyFocusedBox() {
+        if (skinNameBox != null && skinNameBox.isFocused()) {
+            useTypedSkin();
+        } else {
+            commitName();
+        }
+    }
+
+    // While a box has focus every key but Escape belongs to it: without this the inventory key
+    // typed into a name would close the screen.
+    //? if >=1.21.11 {
+    /*@Override
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        if (typing() && event.key() != KEY_ESCAPE) {
+            if (event.key() == KEY_ENTER || event.key() == KEY_NUMPAD_ENTER) {
+                applyFocusedBox();
+            } else if (getFocused() != null) {
+                getFocused().keyPressed(event);
+            }
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+    *///?} else {
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (typing() && keyCode != KEY_ESCAPE) {
+            if (keyCode == KEY_ENTER || keyCode == KEY_NUMPAD_ENTER) {
+                applyFocusedBox();
+            } else if (getFocused() != null) {
+                getFocused().keyPressed(keyCode, scanCode, modifiers);
+            }
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+    //?}
+
+    /** Closing keeps a name still sitting in the box. */
+    @Override
+    public void onClose() {
+        commitName();
+        super.onClose();
     }
 
     /** The {@code [+]} on the Relationships header line, right-aligned like the row arrows. */
     private void addAddRelationButton(int top) {
-        addRelationButton = Button.builder(Component.literal("+"), b -> picker.open())
+        addRelationButton = Button.builder(Component.literal("+"), b -> openPicker())
             .bounds(relPlusX(), top + REL_HEADER_DY - 1, REL_BTN_SIZE, REL_BTN_SIZE).build();
         addRelationButton.visible = editMode;
         addRenderableWidget(addRelationButton);
@@ -229,6 +468,11 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         editToggle = Button.builder(editLabel(), b -> toggleEditMode())
             .bounds(x, y, EDIT_TOGGLE_W, EDIT_TOGGLE_H).build();
         addRenderableWidget(editToggle);
+    }
+
+    private void openPicker() {
+        parts.close();
+        picker.open();
     }
 
     private Component editLabel() {
@@ -258,8 +502,17 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         if (addRelationButton != null) {
             addRelationButton.visible = editMode;
         }
+        if (partsButton != null) {
+            partsButton.visible = editMode;
+        }
+        for (net.minecraft.client.gui.components.AbstractWidget widget : stripWidgets) {
+            widget.visible = editMode;
+        }
         if (!editMode) {
+            commitName();
+            setFocused(null); // a hidden box must not keep the keyboard
             picker.close(); // "Done" also dismisses an open picker
+            parts.close();
         }
     }
 
@@ -328,6 +581,12 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
             rebuildRelationshipButtons();
         }
         picker.tick(this.menu.candidateEntityIds());
+        if (slimToggle != null) {
+            slimToggle.setMessage(slimLabel());
+        }
+        if (nameBox != null && !nameBox.isFocused()) {
+            commitName(); // the box was left: clicking elsewhere applies the name
+        }
     }
 
     /**
@@ -420,6 +679,7 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         this.topPos = 0;
         try {
             drawDispositionPanel(g);
+            drawNameAndSkinStrip(g);
             drawObjectivesColumn(g, mouseX, mouseY);
         } finally {
             this.leftPos = lp;
@@ -431,6 +691,7 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         super.render(guiGraphics, mouseX, mouseY, partialTick);
         drawDispositionPanel(guiGraphics);
+        drawNameAndSkinStrip(guiGraphics);
         this.renderTooltip(guiGraphics, mouseX, mouseY);
     }
     //?}
@@ -464,6 +725,10 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         }
         if (picker.isOpen()) {
             drawPickerColumn(guiGraphics);
+            return;
+        }
+        if (parts.isOpen()) {
+            drawPartsColumn(guiGraphics);
             return;
         }
 
@@ -527,6 +792,10 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         guiGraphics.fill(x, y + this.imageHeight - 1, x + this.imageWidth, y + this.imageHeight, PANEL_SHADOW);
         guiGraphics.fill(x + this.imageWidth - 1, y, x + this.imageWidth, y + this.imageHeight, PANEL_SHADOW);
 
+        // A tinted band behind each inventory, so the mob's slots and the viewer's read as two things.
+        guiGraphics.fill(x + BAND_LEFT, y + MOB_BAND_TOP, x + BAND_RIGHT, y + MOB_BAND_BOTTOM, MOB_BAND_COLOR);
+        guiGraphics.fill(x + BAND_LEFT, y + OWN_BAND_TOP, x + BAND_RIGHT, y + OWN_BAND_BOTTOM, OWN_BAND_COLOR);
+
         // Divider between the inventory area and the disposition panel.
         guiGraphics.fill(x + INVENTORY_WIDTH, y + 4, x + INVENTORY_WIDTH + 1, y + this.imageHeight - 4, PANEL_SHADOW);
         guiGraphics.fill(x + INVENTORY_WIDTH + 1, y + 4, x + INVENTORY_WIDTH + 2, y + this.imageHeight - 4, PANEL_HILIGHT);
@@ -584,6 +853,14 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         drawTrait(g, x, top + FF_LABEL_DY, top + FF_BAR_DY, "Fight/Flight", mob.getSyncedFightFlight());
         drawTrait(g, x, top + FRIEND_LABEL_DY, top + FRIEND_BAR_DY, "Friendliness", mob.getSyncedFriendliness());
         drawTrait(g, x, top + REACT_LABEL_DY, top + REACT_BAR_DY, "Reaction", mob.getSyncedReactionSpeed());
+        drawProfileRow(g, x, top + READING_DY, "Reading",
+            String.valueOf(this.menu.profileValue(ProfileEditButtons.SLOT_READING)), VALUE_COLOR);
+        drawProfileRow(g, x, top + WRITING_DY, "Writing",
+            String.valueOf(this.menu.profileValue(ProfileEditButtons.SLOT_WRITING)), VALUE_COLOR);
+        int shopping = this.menu.profileValue(ProfileEditButtons.SLOT_SHOPPING);
+        drawProfileRow(g, x, top + SHOPPING_DY, "Shopping",
+            shopping == ProfileEditButtons.UNSET ? "?" : String.valueOf(shopping),
+            shopping == ProfileEditButtons.UNSET ? MUTED_COLOR : VALUE_COLOR);
 
         //? if >=26 {
         /*g.text(this.font, Component.literal("Relationships"), x, top + REL_HEADER_DY, LABEL_COLOR, false);
@@ -648,6 +925,92 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         g.fill(x, barY, x + BAR_WIDTH, barY + 3, 0xFF555555);
         int filled = Math.round(BAR_WIDTH * clamp01(value / 10f));
         g.fill(x, barY, x + filled, barY + 3, 0xFF4060C0);
+    }
+
+    //? if >=26 {
+    /*private void drawText(GuiGraphicsExtractor g, String text, int x, int y, int color) {
+        g.text(this.font, text, x, y, color, false);
+    }
+    *///?} else {
+    private void drawText(GuiGraphics g, String text, int x, int y, int color) {
+        g.drawString(this.font, text, x, y, color, false);
+    }
+    //?}
+
+    /** A profile row: label on the left, its value centred where the trait values sit. No bar. */
+    //? if >=26 {
+    /*private void drawProfileRow(GuiGraphicsExtractor g, int x, int labelY, String label, String value, int color) {
+    *///?} else {
+    private void drawProfileRow(GuiGraphics g, int x, int labelY, String label, String value, int color) {
+    //?}
+        drawText(g, label, x, labelY, VALUE_COLOR);
+        drawText(g, value, valueCenterX() - this.font.width(value) / 2, labelY, color);
+    }
+
+    /** The labels of the name and skin strip, and which skin the mob wears between the arrows. */
+    //? if >=26 {
+    /*private void drawNameAndSkinStrip(GuiGraphicsExtractor g) {
+    *///?} else {
+    private void drawNameAndSkinStrip(GuiGraphics g) {
+    //?}
+        PlayerMobEntity mob = this.menu.getMob();
+        if (mob == null) {
+            return;
+        }
+        drawInventoryHeaders(g, mob);
+        if (!editMode) {
+            return;
+        }
+        int x = this.leftPos + STRIP_X;
+        int textDy = (STRIP_ROW_H - 8) / 2;
+        drawText(g, "Name", x, this.topPos + NAME_Y + textDy, LABEL_COLOR);
+        drawText(g, "Skin", x, this.topPos + SKIN_Y + textDy, LABEL_COLOR);
+        String skin = mob.getSkinTextureUrl().isEmpty()
+            ? (mob.getSkinIndex() + 1) + " of " + PlayerMobEntity.SKIN_COUNT : "Custom";
+        int from = STRIP_FIELD_X + SKIN_ARROW_W;
+        int to = STRIP_RIGHT - SLIM_W - 2 - SKIN_ARROW_W;
+        drawText(g, skin, this.leftPos + (from + to) / 2 - this.font.width(skin) / 2,
+            this.topPos + SKIN_Y + textDy, VALUE_COLOR);
+    }
+
+    /** Whose slots are whose: the mob's name over its gear and backpack, "Your inventory" over the viewer's. */
+    //? if >=26 {
+    /*private void drawInventoryHeaders(GuiGraphicsExtractor g, PlayerMobEntity mob) {
+    *///?} else {
+    private void drawInventoryHeaders(GuiGraphics g, PlayerMobEntity mob) {
+    //?}
+        String name = nameDraft != null && !nameDraft.isBlank() ? nameDraft.trim()
+            : mob.hasCustomName() ? mob.getCustomName().getString() : "Player mob";
+        String header = RelationIdentity.trimTo(this.font, name, BAND_RIGHT - STRIP_X - this.font.width("'s items") - 4)
+            + "'s items";
+        drawText(g, header, this.leftPos + STRIP_X, this.topPos + MOB_HEADER_Y, MOB_HEADER_COLOR);
+        drawText(g, "Your inventory", this.leftPos + STRIP_X, this.topPos + INVENTORY_LABEL_Y, OWN_HEADER_COLOR);
+    }
+
+    /**
+     * The reaction parts panel in place of the objectives column: one row per channel, its own
+     * value between the arrows, or the overall Reaction value in grey while it follows that.
+     * Window-local coordinates, like {@link #drawObjectivesColumn}.
+     */
+    //? if >=26 {
+    /*private void drawPartsColumn(GuiGraphicsExtractor g) {
+    *///?} else {
+    private void drawPartsColumn(GuiGraphics g) {
+    //?}
+        PlayerMobEntity mob = this.menu.getMob();
+        int gx = OBJECTIVES_X + ReactionPartsPanel.PAD;
+        drawText(g, "Reaction parts", gx + 3, ReactionPartsPanel.HEADER_Y, OBJECTIVES_HEADER_COLOR);
+        int overall = mob.getSyncedReactionSpeed();
+        for (int i = 0; i < ReactionChannel.SPECIFIC.length; i++) {
+            int y = ReactionPartsPanel.rowY(i);
+            drawText(g, ReactionChannel.SPECIFIC[i].key(), gx + 3, y, OBJECTIVES_TEXT_COLOR);
+            int own = this.menu.profileValue(ProfileEditButtons.slotForChannel(i));
+            boolean follows = own == ProfileEditButtons.UNSET;
+            String value = String.valueOf(follows ? overall : own);
+            drawText(g, value, OBJECTIVES_X + ReactionPartsPanel.valueCenterX() - this.font.width(value) / 2,
+                y, follows ? MUTED_COLOR : VALUE_COLOR);
+        }
+        drawText(g, "Grey = follows Reaction", gx + 3, ReactionPartsPanel.legendY(), OBJECTIVES_SUB_COLOR);
     }
 
     /**
