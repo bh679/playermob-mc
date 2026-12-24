@@ -365,16 +365,23 @@ public class PlayerMobMenu extends AbstractContainerMenu {
     /** Copy the skin of the player the mob is named after, telling {@code player} if there is none. */
     private void skinFromName(Player player) {
         if (!mob.hasCustomName()) {
-            player.displayClientMessage(net.minecraft.network.chat.Component.literal("Name the mob first"), true);
+            actionBar(player, "Name the mob first");
             return;
         }
         String name = mob.getCustomName().getString();
         mob.applyEditorSkinName(name, found -> {
             if (!found) {
-                player.displayClientMessage(
-                    net.minecraft.network.chat.Component.literal("No skin found for " + name), true);
+                actionBar(player, "No skin found for " + name);
             }
         });
+    }
+
+    private static void actionBar(Player player, String text) {
+        //? if >=26 {
+        /*player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(text));
+        *///?} else {
+        player.displayClientMessage(net.minecraft.network.chat.Component.literal(text), true);
+        //?}
     }
 
     @Override
