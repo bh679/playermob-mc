@@ -95,6 +95,11 @@ public final class DispositionTraits {
         channelSpeeds.put(channel, clamp(value));
     }
 
+    /** Every channel follows the overall trait again. */
+    public void clearChannelSpeeds() {
+        channelSpeeds.clear();
+    }
+
     /**
      * Move the overall trait and every channel that has its own value by {@code delta} — how the
      * trait editor's one reaction-speed control acts on an echo with per-channel values.

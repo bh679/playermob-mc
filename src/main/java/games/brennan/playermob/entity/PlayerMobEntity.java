@@ -2986,6 +2986,123 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     }
 
     /**
+     * Apply a Creative profile editor button (see {@link ProfileEditButtons}): reading, writing,
+     * shopping, closes doors, the skin steps and the per-channel reaction speeds. Server-side;
+     * every value is clamped by its own setter and persists through the existing NBT paths. The
+     * screen reads the results back through {@link #profileEditValue}.
+     *
+     * @return {@code true} if {@code buttonId} is a profile button.
+     */
+    public boolean applyProfileEditButton(int buttonId) {
+        if (!ProfileEditButtons.isProfileButton(buttonId)) {
+            return false;
+        }
+        if (ProfileEditButtons.isChannelButton(buttonId)) {
+            ReactionChannel channel = ProfileEditButtons.channelOf(buttonId);
+            traits.setReactionSpeed(channel,
+                traits.reactionSpeed(channel) + ProfileEditButtons.channelDelta(buttonId));
+            return true;
+        }
+        switch (buttonId) {
+            case ProfileEditButtons.READING_DOWN -> setReadingTrait(readingTrait() - 1);
+            case ProfileEditButtons.READING_UP -> setReadingTrait(readingTrait() + 1);
+            case ProfileEditButtons.WRITING_DOWN -> setWritingTrait(writingTrait() - 1);
+            case ProfileEditButtons.WRITING_UP -> setWritingTrait(writingTrait() + 1);
+            case ProfileEditButtons.SHOPPING_DOWN -> setShopping(shopping() - 1);
+            case ProfileEditButtons.SHOPPING_UP -> setShopping(shopping() + 1);
+            case ProfileEditButtons.CLOSES_DOORS -> this.closesDoors = !this.closesDoors;
+            case ProfileEditButtons.SKIN_PREV -> stepBundledSkin(-1);
+            case ProfileEditButtons.SKIN_NEXT -> stepBundledSkin(1);
+            case ProfileEditButtons.SKIN_SLIM -> setSkinSlim(!isSkinSlim());
+            case ProfileEditButtons.SKIN_FROM_NAME -> {
+                if (hasCustomName()) {
+                    applyEditorSkinName(getCustomName().getString(), found -> { });
+                }
+            }
+            case ProfileEditButtons.CHANNELS_CLEAR -> traits.clearChannelSpeeds();
+            default -> { }
+        }
+        return true;
+    }
+
+    /**
+     * The value the profile editor shows in data slot {@code slot} (see the
+     * {@code ProfileEditButtons.SLOT_*} constants). Reading it never rolls anything: a mob with
+     * no shopping score reports {@link ProfileEditButtons#UNSET}.
+     */
+    public int profileEditValue(int slot) {
+        if (slot >= ProfileEditButtons.SLOT_CHANNEL_BASE && slot < ProfileEditButtons.SLOT_COUNT) {
+            ReactionChannel channel = ReactionChannel.SPECIFIC[slot - ProfileEditButtons.SLOT_CHANNEL_BASE];
+            return traits.hasOwnReactionSpeed(channel) ? traits.reactionSpeed(channel) : ProfileEditButtons.UNSET;
+        }
+        return switch (slot) {
+            case ProfileEditButtons.SLOT_READING -> readingTrait();
+            case ProfileEditButtons.SLOT_WRITING -> writingTrait();
+            case ProfileEditButtons.SLOT_SHOPPING -> shopping == SHOPPING_UNSET ? ProfileEditButtons.UNSET : shopping;
+            case ProfileEditButtons.SLOT_CLOSES_DOORS -> closesDoors ? 1 : 0;
+            default -> 0;
+        };
+    }
+
+    /** Creative editor: name the mob, or clear its name when {@code name} is blank. */
+    public void setEditorName(String name) {
+        if (name == null || name.isBlank()) {
+            setCustomName(null);
+            setCustomNameVisible(false);
+            return;
+        }
+        setCustomName(Component.literal(name.trim()));
+        setCustomNameVisible(true);
+    }
+
+    /**
+     * Creative editor: copy the skin of the player (or local skin file) called {@code name}.
+     * {@code result} hears whether a skin was found; a player lookup answers later, off-thread,
+     * and never if the mob is gone by then. An unknown name leaves the skin as it was.
+     */
+    public void applyEditorSkinName(String name, java.util.function.Consumer<Boolean> result) {
+        if (name == null || name.isBlank() || !(level() instanceof ServerLevel serverLevel)) {
+            result.accept(false);
+            return;
+        }
+        String wanted = name.trim();
+        if (games.brennan.playermob.skin.LocalSkinFolder.resolve(wanted) != null) {
+            setSkinTextureUrl(games.brennan.playermob.skin.LocalSkinRef.encode(wanted));
+            markSkinChosen();
+            result.accept(true);
+            return;
+        }
+        games.brennan.playermob.skin.PlayerSkinResolver.resolveAsync(serverLevel.getServer(), wanted, found -> {
+            if (isRemoved()) {
+                return;
+            }
+            found.ifPresent(resolved -> {
+                setSkinTextureUrl(resolved.url());
+                setSkinSlim(resolved.slim());
+                markSkinChosen();
+            });
+            result.accept(found.isPresent());
+        });
+    }
+
+    /** Step through the bundled skins; from a player or custom skin, start at the nearest end. */
+    private void stepBundledSkin(int delta) {
+        int next = getSkinTextureUrl().isEmpty()
+            ? Math.floorMod(getSkinIndex() + delta, SKIN_COUNT)
+            : (delta > 0 ? 0 : SKIN_COUNT - 1);
+        setSkinTextureUrl("");
+        setSkinIndex(next);
+        markSkinChosen();
+    }
+
+    /** An author picked this skin: no spawn roll or pending name may replace it. */
+    private void markSkinChosen() {
+        this.skinExplicit = true;
+        this.pendingSkinPlayerName = null;
+        this.eggAwaitingSkinRoll = false;
+    }
+
+    /**
      * Apply a Creative relationship-feeling editor button (see
      * {@link FeelingEditButtons}) and re-sync. Server-side; the feeling is clamped
      * to {@code [0, 10]} by {@link FeelingLedger}, and persists through the existing
