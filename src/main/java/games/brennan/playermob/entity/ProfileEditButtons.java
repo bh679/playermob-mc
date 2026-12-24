@@ -2,7 +2,7 @@ package games.brennan.playermob.entity;
 
 /**
  * Button ids and synced value slots for the Creative editor's <b>profile</b> controls in
- * {@code PlayerMobScreen}: the reading, writing and shopping traits, the closes-doors toggle, the
+ * {@code PlayerMobScreen}: the reading, writing and shopping traits, the
  * skin steps, and the per-channel reaction speeds of the "Parts" panel.
  *
  * <p>Like {@link TraitEditButtons}, the ids ride the vanilla container-button channel and are
@@ -25,19 +25,17 @@ public final class ProfileEditButtons {
     public static final int WRITING_UP = BASE + 3;
     public static final int SHOPPING_DOWN = BASE + 4;
     public static final int SHOPPING_UP = BASE + 5;
-    /** Flip whether the mob closes doors behind itself. */
-    public static final int CLOSES_DOORS = BASE + 6;
     /** Step to the previous / next bundled skin, dropping any player or custom skin. */
-    public static final int SKIN_PREV = BASE + 7;
-    public static final int SKIN_NEXT = BASE + 8;
+    public static final int SKIN_PREV = BASE + 6;
+    public static final int SKIN_NEXT = BASE + 7;
     /** Flip the slim-arms model. */
-    public static final int SKIN_SLIM = BASE + 9;
+    public static final int SKIN_SLIM = BASE + 8;
     /** Copy the skin of the player the mob is named after. */
-    public static final int SKIN_FROM_NAME = BASE + 10;
+    public static final int SKIN_FROM_NAME = BASE + 9;
     /** Every reaction channel follows the overall trait again. */
-    public static final int CHANNELS_CLEAR = BASE + 11;
+    public static final int CHANNELS_CLEAR = BASE + 10;
     /** First channel arrow; channel {@code c} of {@link ReactionChannel#SPECIFIC} takes two ids. */
-    public static final int CHANNEL_BASE = BASE + 12;
+    public static final int CHANNEL_BASE = BASE + 11;
     /** One past the last profile id. */
     public static final int END = CHANNEL_BASE + ReactionChannel.SPECIFIC.length * 2;
 
@@ -47,10 +45,8 @@ public final class ProfileEditButtons {
     public static final int SLOT_WRITING = 1;
     /** {@link #UNSET} until the mob has a shopping score. */
     public static final int SLOT_SHOPPING = 2;
-    /** 1 = closes doors, 0 = leaves them. */
-    public static final int SLOT_CLOSES_DOORS = 3;
     /** First channel slot; {@link #UNSET} while the channel follows the overall trait. */
-    public static final int SLOT_CHANNEL_BASE = 4;
+    public static final int SLOT_CHANNEL_BASE = 3;
     public static final int SLOT_COUNT = SLOT_CHANNEL_BASE + ReactionChannel.SPECIFIC.length;
     /** A slot with no value of its own. */
     public static final int UNSET = -1;

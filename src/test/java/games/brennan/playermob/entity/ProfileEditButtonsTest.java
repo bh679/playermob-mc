@@ -28,7 +28,7 @@ class ProfileEditButtonsTest {
             ProfileEditButtons.READING_DOWN, ProfileEditButtons.READING_UP,
             ProfileEditButtons.WRITING_DOWN, ProfileEditButtons.WRITING_UP,
             ProfileEditButtons.SHOPPING_DOWN, ProfileEditButtons.SHOPPING_UP,
-            ProfileEditButtons.CLOSES_DOORS, ProfileEditButtons.SKIN_PREV, ProfileEditButtons.SKIN_NEXT,
+            ProfileEditButtons.SKIN_PREV, ProfileEditButtons.SKIN_NEXT,
             ProfileEditButtons.SKIN_SLIM, ProfileEditButtons.SKIN_FROM_NAME, ProfileEditButtons.CHANNELS_CLEAR};
         for (int id : named) {
             assertTrue(ProfileEditButtons.isProfileButton(id));
@@ -62,7 +62,7 @@ class ProfileEditButtonsTest {
     void everyChannelHasItsOwnSlot() {
         Set<Integer> slots = new HashSet<>(Set.of(
             ProfileEditButtons.SLOT_READING, ProfileEditButtons.SLOT_WRITING,
-            ProfileEditButtons.SLOT_SHOPPING, ProfileEditButtons.SLOT_CLOSES_DOORS));
+            ProfileEditButtons.SLOT_SHOPPING));
         for (int c = 0; c < ReactionChannel.SPECIFIC.length; c++) {
             assertTrue(slots.add(ProfileEditButtons.slotForChannel(c)));
         }

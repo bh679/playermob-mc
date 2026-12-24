@@ -2987,7 +2987,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
 
     /**
      * Apply a Creative profile editor button (see {@link ProfileEditButtons}): reading, writing,
-     * shopping, closes doors, the skin steps and the per-channel reaction speeds. Server-side;
+     * shopping, the skin steps and the per-channel reaction speeds. Server-side;
      * every value is clamped by its own setter and persists through the existing NBT paths. The
      * screen reads the results back through {@link #profileEditValue}.
      *
@@ -3010,7 +3010,6 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             case ProfileEditButtons.WRITING_UP -> setWritingTrait(writingTrait() + 1);
             case ProfileEditButtons.SHOPPING_DOWN -> setShopping(shopping() - 1);
             case ProfileEditButtons.SHOPPING_UP -> setShopping(shopping() + 1);
-            case ProfileEditButtons.CLOSES_DOORS -> this.closesDoors = !this.closesDoors;
             case ProfileEditButtons.SKIN_PREV -> stepBundledSkin(-1);
             case ProfileEditButtons.SKIN_NEXT -> stepBundledSkin(1);
             case ProfileEditButtons.SKIN_SLIM -> setSkinSlim(!isSkinSlim());
@@ -3035,7 +3034,6 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             case ProfileEditButtons.SLOT_READING -> readingTrait();
             case ProfileEditButtons.SLOT_WRITING -> writingTrait();
             case ProfileEditButtons.SLOT_SHOPPING -> shopping == SHOPPING_UNSET ? ProfileEditButtons.UNSET : shopping;
-            case ProfileEditButtons.SLOT_CLOSES_DOORS -> closesDoors ? 1 : 0;
             default -> 0;
         };
     }

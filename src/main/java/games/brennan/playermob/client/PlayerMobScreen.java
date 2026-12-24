@@ -135,7 +135,7 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
     private static final int REL_HEADER_DY = 81 + PROFILE_ROWS * PROFILE_ROW_PITCH;
     private static final int REL_ROWS_DY = REL_HEADER_DY + 11;
 
-    // ---- Edit strip: below the hotbar, shown in edit mode. Name, skin, closes doors. ----
+    // ---- Edit strip: below the hotbar, shown in edit mode. Name and skin. ----
     private static final int STRIP_X = 8;
     private static final int STRIP_FIELD_X = 34;
     private static final int STRIP_RIGHT = 168;
@@ -144,12 +144,25 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
     private static final int NAME_Y = 183;
     private static final int SKIN_Y = NAME_Y + STRIP_PITCH;
     private static final int SKIN_TYPED_Y = SKIN_Y + STRIP_PITCH;
-    private static final int DOORS_Y = SKIN_TYPED_Y + STRIP_PITCH;
     private static final int SKIN_ARROW_W = 12;
     private static final int SLIM_W = 50;
     private static final int USE_SKIN_W = 26;
     private static final int FROM_NAME_W = 60;
-    private static final int DOORS_W = 30;
+
+    // ---- The two inventories: the mob's on top, the viewer's below, each in its own tinted band ----
+    private static final int BAND_LEFT = 4;
+    private static final int BAND_RIGHT = INVENTORY_WIDTH - 4;
+    private static final int MOB_BAND_TOP = 3;
+    private static final int MOB_BAND_BOTTOM = 89;
+    private static final int OWN_BAND_TOP = 90;
+    private static final int OWN_BAND_BOTTOM = 181;
+    private static final int MOB_BAND_COLOR = 0x38C8862A;
+    private static final int OWN_BAND_COLOR = 0x382A6AC8;
+    private static final int MOB_HEADER_COLOR = 0xFF7A4A10;
+    private static final int OWN_HEADER_COLOR = 0xFF1F4688;
+    private static final int MOB_HEADER_Y = 6;
+    /** Far above the window: where the two vanilla labels go so this screen can draw its own. */
+    private static final int OFF_SCREEN = -1000;
     /** Longest player name Mojang allows; the typed-skin box takes no more. */
     private static final int MAX_SKIN_NAME = 16;
     private static final int KEY_ESCAPE = 256;
@@ -210,8 +223,6 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         this::sendButton, this::addRenderableWidget);
     /** Opens {@link #parts}; on the Reaction line, hidden unless {@link #editMode}. */
     private Button partsButton;
-    /** Yes / No toggle on the Closes doors line of the edit strip. */
-    private Button doorsToggle;
     private Button slimToggle;
     /** Every widget of the edit strip, shown only in {@link #editMode}. */
     private final List<net.minecraft.client.gui.components.AbstractWidget> stripWidgets = new ArrayList<>();
@@ -240,7 +251,10 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         // Pinned to the slot grid, NOT derived from imageHeight: the menu's slot coordinates are
         // absolute, so growing the window for a third trait row must not drag the "Inventory"
         // label away from the slots it labels. The extra height shows as a strip below the hotbar.
-        this.inventoryLabelY = INVENTORY_LABEL_Y;
+        // Both vanilla labels ("Inventory" and the menu title) are replaced by the headers this
+        // screen draws itself, which say whose slots they sit over (see drawInventoryHeaders).
+        this.inventoryLabelY = OFF_SCREEN;
+        this.titleLabelY = OFF_SCREEN;
     }
 
     /**
@@ -294,18 +308,10 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         parts.open();
     }
 
-    private Component doorsLabel() {
-        return Component.literal(closesDoors() ? "Yes" : "No");
-    }
-
-    private boolean closesDoors() {
-        return this.menu.profileValue(ProfileEditButtons.SLOT_CLOSES_DOORS) != 0;
-    }
-
     /**
      * The edit strip below the hotbar: the name box, the skin controls (step through the bundled
-     * skins, slim arms, copy the skin of a typed player or of the player the mob is named after)
-     * and the closes-doors toggle. Shown in edit mode only, like the trait arrows.
+     * skins, slim arms, copy the skin of a typed player or of the player the mob is named after).
+     * Shown in edit mode only, like the trait arrows.
      */
     private void addNameAndSkinStrip() {
         PlayerMobEntity mob = this.menu.getMob();
@@ -350,10 +356,6 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
             .bounds(left + STRIP_RIGHT - FROM_NAME_W, top + SKIN_TYPED_Y, FROM_NAME_W, STRIP_ROW_H)
             .tooltip(Tooltip.create(Component.literal("Copy the skin of the player this mob is named after")))
             .build());
-
-        doorsToggle = Button.builder(doorsLabel(), b -> sendButton(ProfileEditButtons.CLOSES_DOORS))
-            .bounds(left + STRIP_RIGHT - DOORS_W, top + DOORS_Y, DOORS_W, STRIP_ROW_H).build();
-        strip(doorsToggle);
     }
 
     private void strip(net.minecraft.client.gui.components.AbstractWidget widget) {
@@ -579,9 +581,6 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
             rebuildRelationshipButtons();
         }
         picker.tick(this.menu.candidateEntityIds());
-        if (doorsToggle != null) {
-            doorsToggle.setMessage(doorsLabel());
-        }
         if (slimToggle != null) {
             slimToggle.setMessage(slimLabel());
         }
@@ -793,6 +792,10 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         guiGraphics.fill(x, y + this.imageHeight - 1, x + this.imageWidth, y + this.imageHeight, PANEL_SHADOW);
         guiGraphics.fill(x + this.imageWidth - 1, y, x + this.imageWidth, y + this.imageHeight, PANEL_SHADOW);
 
+        // A tinted band behind each inventory, so the mob's slots and the viewer's read as two things.
+        guiGraphics.fill(x + BAND_LEFT, y + MOB_BAND_TOP, x + BAND_RIGHT, y + MOB_BAND_BOTTOM, MOB_BAND_COLOR);
+        guiGraphics.fill(x + BAND_LEFT, y + OWN_BAND_TOP, x + BAND_RIGHT, y + OWN_BAND_BOTTOM, OWN_BAND_COLOR);
+
         // Divider between the inventory area and the disposition panel.
         guiGraphics.fill(x + INVENTORY_WIDTH, y + 4, x + INVENTORY_WIDTH + 1, y + this.imageHeight - 4, PANEL_SHADOW);
         guiGraphics.fill(x + INVENTORY_WIDTH + 1, y + 4, x + INVENTORY_WIDTH + 2, y + this.imageHeight - 4, PANEL_HILIGHT);
@@ -954,6 +957,7 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         if (mob == null) {
             return;
         }
+        drawInventoryHeaders(g, mob);
         if (!editMode) {
             return;
         }
@@ -961,13 +965,26 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         int textDy = (STRIP_ROW_H - 8) / 2;
         drawText(g, "Name", x, this.topPos + NAME_Y + textDy, LABEL_COLOR);
         drawText(g, "Skin", x, this.topPos + SKIN_Y + textDy, LABEL_COLOR);
-        drawText(g, "Closes doors", x, this.topPos + DOORS_Y + textDy, LABEL_COLOR);
         String skin = mob.getSkinTextureUrl().isEmpty()
             ? (mob.getSkinIndex() + 1) + " of " + PlayerMobEntity.SKIN_COUNT : "Custom";
         int from = STRIP_FIELD_X + SKIN_ARROW_W;
         int to = STRIP_RIGHT - SLIM_W - 2 - SKIN_ARROW_W;
         drawText(g, skin, this.leftPos + (from + to) / 2 - this.font.width(skin) / 2,
             this.topPos + SKIN_Y + textDy, VALUE_COLOR);
+    }
+
+    /** Whose slots are whose: the mob's name over its gear and backpack, "Your inventory" over the viewer's. */
+    //? if >=26 {
+    /*private void drawInventoryHeaders(GuiGraphicsExtractor g, PlayerMobEntity mob) {
+    *///?} else {
+    private void drawInventoryHeaders(GuiGraphics g, PlayerMobEntity mob) {
+    //?}
+        String name = nameDraft != null && !nameDraft.isBlank() ? nameDraft.trim()
+            : mob.hasCustomName() ? mob.getCustomName().getString() : "Player mob";
+        String header = RelationIdentity.trimTo(this.font, name, BAND_RIGHT - STRIP_X - this.font.width("'s items") - 4)
+            + "'s items";
+        drawText(g, header, this.leftPos + STRIP_X, this.topPos + MOB_HEADER_Y, MOB_HEADER_COLOR);
+        drawText(g, "Your inventory", this.leftPos + STRIP_X, this.topPos + INVENTORY_LABEL_Y, OWN_HEADER_COLOR);
     }
 
     /**
