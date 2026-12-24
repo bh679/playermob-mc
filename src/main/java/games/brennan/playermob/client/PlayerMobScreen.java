@@ -100,11 +100,10 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
     private static final int TRAIT_ROW_PITCH = 23;
 
     /**
-     * The profile rows under the three trait bars (Reading, Writing, Shopping, Closes doors) have
-     * no bar, so they sit closer: {@value #PROFILE_ROW_PITCH}px each, and the window grows by that
-     * much per row. The same extra height gives the inventory side its name and skin strip.
+     * The profile rows under the three trait bars (Reading, Writing, Shopping) have no bar, so
+     * they sit closer: {@value #PROFILE_ROW_PITCH}px each.
      */
-    private static final int PROFILE_ROWS = 4;
+    private static final int PROFILE_ROWS = 3;
     private static final int PROFILE_ROW_PITCH = 13;
 
     /**
@@ -112,8 +111,12 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
      * trait rows and {@link #MAX_RELATIONSHIP_ROWS} relationships, so the third trait row costs
      * one {@link #TRAIT_ROW_PITCH}. Growing the window rather than compressing the rows keeps
      * every existing row at its tuned spacing.
+     *
+     * <p>The profile rows and the edit strip under the hotbar take it to {@value}px, which is
+     * the ceiling: the game never lays a GUI out less than 240px tall, and a taller window
+     * would lose its top and bottom edges at that size.</p>
      */
-    private static final int WINDOW_HEIGHT = 186 + TRAIT_ROW_PITCH + PROFILE_ROWS * PROFILE_ROW_PITCH;
+    private static final int WINDOW_HEIGHT = 238;
     /** The "Inventory" label's y in the original 186px window — pinned, see the constructor. */
     private static final int INVENTORY_LABEL_Y = 186 - 94;
 
@@ -129,22 +132,24 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
     private static final int READING_DY = 81;
     private static final int WRITING_DY = READING_DY + PROFILE_ROW_PITCH;
     private static final int SHOPPING_DY = WRITING_DY + PROFILE_ROW_PITCH;
-    private static final int DOORS_DY = SHOPPING_DY + PROFILE_ROW_PITCH;
     private static final int REL_HEADER_DY = 81 + PROFILE_ROWS * PROFILE_ROW_PITCH;
     private static final int REL_ROWS_DY = REL_HEADER_DY + 11;
 
-    // ---- Name and skin strip: below the hotbar, in the height the profile rows added ----
+    // ---- Edit strip: below the hotbar, shown in edit mode. Name, skin, closes doors. ----
     private static final int STRIP_X = 8;
-    private static final int STRIP_FIELD_X = 40;
+    private static final int STRIP_FIELD_X = 34;
     private static final int STRIP_RIGHT = 168;
-    private static final int STRIP_ROW_H = 14;
-    private static final int NAME_Y = 188;
-    private static final int SKIN_Y = NAME_Y + 17;
-    private static final int SKIN_NAME_Y = SKIN_Y + 17;
-    private static final int SKIN_TYPED_Y = SKIN_NAME_Y + 17;
+    private static final int STRIP_ROW_H = 12;
+    private static final int STRIP_PITCH = 13;
+    private static final int NAME_Y = 183;
+    private static final int SKIN_Y = NAME_Y + STRIP_PITCH;
+    private static final int SKIN_TYPED_Y = SKIN_Y + STRIP_PITCH;
+    private static final int DOORS_Y = SKIN_TYPED_Y + STRIP_PITCH;
     private static final int SKIN_ARROW_W = 12;
-    private static final int SLIM_W = 56;
-    private static final int USE_SKIN_W = 50;
+    private static final int SLIM_W = 50;
+    private static final int USE_SKIN_W = 26;
+    private static final int FROM_NAME_W = 60;
+    private static final int DOORS_W = 30;
     /** Longest player name Mojang allows; the typed-skin box takes no more. */
     private static final int MAX_SKIN_NAME = 16;
     private static final int KEY_ESCAPE = 256;
@@ -205,9 +210,13 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         this::sendButton, this::addRenderableWidget);
     /** Opens {@link #parts}; on the Reaction line, hidden unless {@link #editMode}. */
     private Button partsButton;
-    /** Yes / No toggle on the Closes doors line, hidden unless {@link #editMode}. */
+    /** Yes / No toggle on the Closes doors line of the edit strip. */
     private Button doorsToggle;
     private Button slimToggle;
+    /** Every widget of the edit strip, shown only in {@link #editMode}. */
+    private final List<net.minecraft.client.gui.components.AbstractWidget> stripWidgets = new ArrayList<>();
+    /** Whether {@link #editMode} has had its starting value picked (once, not per re-init). */
+    private boolean editModeSeeded;
     private EditBox nameBox;
     private EditBox skinNameBox;
     /** Text of the two boxes, kept across a re-init (resize). {@code null} = seed from the mob. */
@@ -247,6 +256,11 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         if (this.menu.getMob() == null) {
             return;
         }
+        if (!editModeSeeded) {
+            // A posed mob (no AI) is one being authored, not met in the wild: open ready to edit.
+            editModeSeeded = true;
+            editMode = this.menu.getMob().isNoAi();
+        }
         int top = this.topPos + PANEL_TOP;
         addEditToggle(top);
         traitButtons.clear();
@@ -264,7 +278,7 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         addNameAndSkinStrip();
     }
 
-    /** The Parts button on the Reaction line and the Yes / No toggle on the Closes doors line. */
+    /** The Parts button on the Reaction line. */
     private void addProfileToggles(int top) {
         int x = this.leftPos + PANEL_X;
         partsButton = Button.builder(Component.literal("Parts"), b -> openParts())
@@ -273,10 +287,6 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
             .build();
         partsButton.visible = editMode;
         addRenderableWidget(partsButton);
-        doorsToggle = Button.builder(doorsLabel(), b -> sendButton(ProfileEditButtons.CLOSES_DOORS))
-            .bounds(clusterLeft(), top + DOORS_DY - 2, CLUSTER_W, BUTTON_SIZE).build();
-        doorsToggle.visible = editMode;
-        addRenderableWidget(doorsToggle);
     }
 
     private void openParts() {
@@ -293,13 +303,15 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
     }
 
     /**
-     * The name box and the skin controls, in the strip below the hotbar: step through the bundled
-     * skins, copy the skin of the player the mob is named after, or of any typed player.
+     * The edit strip below the hotbar: the name box, the skin controls (step through the bundled
+     * skins, slim arms, copy the skin of a typed player or of the player the mob is named after)
+     * and the closes-doors toggle. Shown in edit mode only, like the trait arrows.
      */
     private void addNameAndSkinStrip() {
         PlayerMobEntity mob = this.menu.getMob();
         int left = this.leftPos;
         int top = this.topPos;
+        stripWidgets.clear();
         if (nameDraft == null) {
             nameDraft = mob.hasCustomName() ? mob.getCustomName().getString() : "";
             sentName = nameDraft;
@@ -309,30 +321,45 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         nameBox.setMaxLength(PlayerMobEditCommand.MAX_NAME_LENGTH);
         nameBox.setValue(nameDraft);
         nameBox.setResponder(text -> nameDraft = text);
-        addRenderableWidget(nameBox);
+        strip(nameBox);
 
-        addRenderableWidget(Button.builder(Component.literal("<"), b -> sendButton(ProfileEditButtons.SKIN_PREV))
+        strip(Button.builder(Component.literal("<"), b -> sendButton(ProfileEditButtons.SKIN_PREV))
             .bounds(left + STRIP_FIELD_X, top + SKIN_Y, SKIN_ARROW_W, STRIP_ROW_H).build());
-        addRenderableWidget(Button.builder(Component.literal(">"), b -> sendButton(ProfileEditButtons.SKIN_NEXT))
-            .bounds(left + STRIP_RIGHT - SKIN_ARROW_W, top + SKIN_Y, SKIN_ARROW_W, STRIP_ROW_H).build());
-
-        addRenderableWidget(Button.builder(Component.literal("Skin from name"), b -> skinFromName())
-            .bounds(left + STRIP_X, top + SKIN_NAME_Y, STRIP_RIGHT - STRIP_X - SLIM_W - 2, STRIP_ROW_H)
-            .tooltip(Tooltip.create(Component.literal("Copy the skin of the player this mob is named after")))
-            .build());
+        int nextX = STRIP_RIGHT - SLIM_W - 2 - SKIN_ARROW_W;
+        strip(Button.builder(Component.literal(">"), b -> sendButton(ProfileEditButtons.SKIN_NEXT))
+            .bounds(left + nextX, top + SKIN_Y, SKIN_ARROW_W, STRIP_ROW_H).build());
         slimToggle = Button.builder(slimLabel(), b -> sendButton(ProfileEditButtons.SKIN_SLIM))
-            .bounds(left + STRIP_RIGHT - SLIM_W, top + SKIN_NAME_Y, SLIM_W, STRIP_ROW_H).build();
-        addRenderableWidget(slimToggle);
+            .bounds(left + STRIP_RIGHT - SLIM_W, top + SKIN_Y, SLIM_W, STRIP_ROW_H)
+            .tooltip(Tooltip.create(Component.literal("Slim arms"))).build();
+        strip(slimToggle);
 
+        int useX = STRIP_RIGHT - FROM_NAME_W - 2 - USE_SKIN_W;
         skinNameBox = new EditBox(this.font, left + STRIP_X, top + SKIN_TYPED_Y,
-            STRIP_RIGHT - STRIP_X - USE_SKIN_W - 2, STRIP_ROW_H, Component.literal("Player name"));
+            useX - 2 - STRIP_X, STRIP_ROW_H, Component.literal("Player name"));
         skinNameBox.setMaxLength(MAX_SKIN_NAME);
         skinNameBox.setValue(skinNameDraft);
         skinNameBox.setResponder(text -> skinNameDraft = text);
-        skinNameBox.setTooltip(Tooltip.create(Component.literal("A player's name: Use skin copies their skin")));
-        addRenderableWidget(skinNameBox);
-        addRenderableWidget(Button.builder(Component.literal("Use skin"), b -> useTypedSkin())
-            .bounds(left + STRIP_RIGHT - USE_SKIN_W, top + SKIN_TYPED_Y, USE_SKIN_W, STRIP_ROW_H).build());
+        skinNameBox.setHint(Component.literal("Player"));
+        skinNameBox.setTooltip(Tooltip.create(Component.literal("A player's name: Use copies their skin")));
+        strip(skinNameBox);
+        strip(Button.builder(Component.literal("Use"), b -> useTypedSkin())
+            .bounds(left + useX, top + SKIN_TYPED_Y, USE_SKIN_W, STRIP_ROW_H)
+            .tooltip(Tooltip.create(Component.literal("Copy the skin of the player typed in the box")))
+            .build());
+        strip(Button.builder(Component.literal("From name"), b -> skinFromName())
+            .bounds(left + STRIP_RIGHT - FROM_NAME_W, top + SKIN_TYPED_Y, FROM_NAME_W, STRIP_ROW_H)
+            .tooltip(Tooltip.create(Component.literal("Copy the skin of the player this mob is named after")))
+            .build());
+
+        doorsToggle = Button.builder(doorsLabel(), b -> sendButton(ProfileEditButtons.CLOSES_DOORS))
+            .bounds(left + STRIP_RIGHT - DOORS_W, top + DOORS_Y, DOORS_W, STRIP_ROW_H).build();
+        strip(doorsToggle);
+    }
+
+    private void strip(net.minecraft.client.gui.components.AbstractWidget widget) {
+        widget.visible = editMode;
+        stripWidgets.add(widget);
+        addRenderableWidget(widget);
     }
 
     private Component slimLabel() {
@@ -476,10 +503,12 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         if (partsButton != null) {
             partsButton.visible = editMode;
         }
-        if (doorsToggle != null) {
-            doorsToggle.visible = editMode;
+        for (net.minecraft.client.gui.components.AbstractWidget widget : stripWidgets) {
+            widget.visible = editMode;
         }
         if (!editMode) {
+            commitName();
+            setFocused(null); // a hidden box must not keep the keyboard
             picker.close(); // "Done" also dismisses an open picker
             parts.close();
         }
@@ -829,9 +858,6 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         drawProfileRow(g, x, top + SHOPPING_DY, "Shopping",
             shopping == ProfileEditButtons.UNSET ? "?" : String.valueOf(shopping),
             shopping == ProfileEditButtons.UNSET ? MUTED_COLOR : VALUE_COLOR);
-        // In edit mode the Yes / No toggle button carries the value.
-        drawProfileRow(g, x, top + DOORS_DY, "Closes doors",
-            editMode ? "" : (closesDoors() ? "Yes" : "No"), VALUE_COLOR);
 
         //? if >=26 {
         /*g.text(this.font, Component.literal("Relationships"), x, top + REL_HEADER_DY, LABEL_COLOR, false);
@@ -928,14 +954,20 @@ public class PlayerMobScreen extends AbstractContainerScreen<PlayerMobMenu> {
         if (mob == null) {
             return;
         }
+        if (!editMode) {
+            return;
+        }
         int x = this.leftPos + STRIP_X;
         int textDy = (STRIP_ROW_H - 8) / 2;
         drawText(g, "Name", x, this.topPos + NAME_Y + textDy, LABEL_COLOR);
         drawText(g, "Skin", x, this.topPos + SKIN_Y + textDy, LABEL_COLOR);
+        drawText(g, "Closes doors", x, this.topPos + DOORS_Y + textDy, LABEL_COLOR);
         String skin = mob.getSkinTextureUrl().isEmpty()
-            ? "Built-in " + (mob.getSkinIndex() + 1) : "Custom";
-        int mid = this.leftPos + (STRIP_FIELD_X + STRIP_RIGHT) / 2;
-        drawText(g, skin, mid - this.font.width(skin) / 2, this.topPos + SKIN_Y + textDy, VALUE_COLOR);
+            ? (mob.getSkinIndex() + 1) + " of " + PlayerMobEntity.SKIN_COUNT : "Custom";
+        int from = STRIP_FIELD_X + SKIN_ARROW_W;
+        int to = STRIP_RIGHT - SLIM_W - 2 - SKIN_ARROW_W;
+        drawText(g, skin, this.leftPos + (from + to) / 2 - this.font.width(skin) / 2,
+            this.topPos + SKIN_Y + textDy, VALUE_COLOR);
     }
 
     /**
