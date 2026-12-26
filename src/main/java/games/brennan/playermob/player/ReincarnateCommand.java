@@ -95,6 +95,9 @@ import java.util.Collection;
  *       session: when {@code on}, a PlayerMob carrying flint and steel lights the ground under a food
  *       animal for the killing blow (so the meat drops cooked, then puts that fire out) and occasionally
  *       torches the ground under an enemy mid-fight. A session override of the config flag.</li>
+ *   <li>{@code /playermob breachswap [on|off]} — toggle (or report) breach swapping for this session:
+ *       when {@code on}, a top-skilled PlayerMob with a sword and a Breach mace flicks to the mace as it
+ *       hits an armoured foe. A session override of the config flag.</li>
  *   <li>{@code /playermob dousefires [on|off]} — toggle (or report) the fire-avoidance reflex for this
  *       session: when {@code on}, a PlayerMob walking toward a fire block usually stops short and puts
  *       it out instead of walking in. A session override of the config flag.</li>
@@ -219,6 +222,10 @@ public final class ReincarnateCommand {
                     .executes(ReincarnateCommand::queryCreakingHunt)
                     .then(Commands.literal("on").executes(ctx -> setCreakingHunt(ctx, true)))
                     .then(Commands.literal("off").executes(ctx -> setCreakingHunt(ctx, false))))
+                .then(Commands.literal("breachswap")
+                    .executes(ReincarnateCommand::queryBreachSwap)
+                    .then(Commands.literal("on").executes(ctx -> setBreachSwap(ctx, true)))
+                    .then(Commands.literal("off").executes(ctx -> setBreachSwap(ctx, false))))
                 .then(Commands.literal("extinguishwithbucket")
                     .executes(ReincarnateCommand::queryExtinguishWithBucket)
                     .then(Commands.literal("on").executes(ctx -> setExtinguishWithBucket(ctx, true)))
@@ -1224,6 +1231,23 @@ public final class ReincarnateCommand {
     private static int setCreakingHunt(CommandContext<CommandSourceStack> ctx, boolean enabled) {
         PlayerMobConfig.setCreakingHunt(enabled);
         ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob Creaking handling "
+            + (enabled ? "enabled" : "disabled") + " for this session."), false);
+        return 1;
+    }
+
+    /** {@code /playermob breachswap} — report whether top-skilled PlayerMobs breach swap. */
+    private static int queryBreachSwap(CommandContext<CommandSourceStack> ctx) {
+        boolean on = PlayerMobConfig.breachSwapCombat();
+        ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob breach swapping is "
+            + (on ? "ON: the most skilled mobs flick to a Breach mace as they hit armoured foes"
+                  : "OFF: mobs stick to one weapon in melee") + "."), false);
+        return 1;
+    }
+
+    /** {@code /playermob breachswap on|off} — flip breach swapping for this session. */
+    private static int setBreachSwap(CommandContext<CommandSourceStack> ctx, boolean enabled) {
+        PlayerMobConfig.setBreachSwapCombat(enabled);
+        ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob breach swapping "
             + (enabled ? "enabled" : "disabled") + " for this session."), false);
         return 1;
     }
