@@ -128,6 +128,12 @@ class PlayerMobConfigTest {
     }
 
     @Test
+    void goldenAppleCombatDefaultsOnAndParses() {
+        assertTrue(PlayerMobConfig.parse(new Properties()).goldenAppleCombat());
+        assertFalse(PlayerMobConfig.parse(props("goldenAppleCombat", "false")).goldenAppleCombat());
+    }
+
+    @Test
     void validValuesParsed() {
         var v = PlayerMobConfig.parse(props("echoFriendChance", "0.4", "debugSpawnLog", "true"));
         assertEquals(0.4F, v.echoFriendChance(), 1e-6);
