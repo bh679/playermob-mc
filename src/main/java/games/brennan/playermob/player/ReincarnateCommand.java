@@ -95,6 +95,9 @@ import java.util.Collection;
  *       session: when {@code on}, a PlayerMob carrying flint and steel lights the ground under a food
  *       animal for the killing blow (so the meat drops cooked, then puts that fire out) and occasionally
  *       torches the ground under an enemy mid-fight. A session override of the config flag.</li>
+ *   <li>{@code /playermob goldenapplecombat [on|off]} — toggle (or report) golden apples in combat for
+ *       this session: when {@code on}, a quick-witted PlayerMob eats the golden apples it carries in and
+ *       just before fights. A session override of the config flag.</li>
  *   <li>{@code /playermob dousefires [on|off]} — toggle (or report) the fire-avoidance reflex for this
  *       session: when {@code on}, a PlayerMob walking toward a fire block usually stops short and puts
  *       it out instead of walking in. A session override of the config flag.</li>
@@ -219,6 +222,10 @@ public final class ReincarnateCommand {
                     .executes(ReincarnateCommand::queryCreakingHunt)
                     .then(Commands.literal("on").executes(ctx -> setCreakingHunt(ctx, true)))
                     .then(Commands.literal("off").executes(ctx -> setCreakingHunt(ctx, false))))
+                .then(Commands.literal("goldenapplecombat")
+                    .executes(ReincarnateCommand::queryGoldenAppleCombat)
+                    .then(Commands.literal("on").executes(ctx -> setGoldenAppleCombat(ctx, true)))
+                    .then(Commands.literal("off").executes(ctx -> setGoldenAppleCombat(ctx, false))))
                 .then(Commands.literal("extinguishwithbucket")
                     .executes(ReincarnateCommand::queryExtinguishWithBucket)
                     .then(Commands.literal("on").executes(ctx -> setExtinguishWithBucket(ctx, true)))
@@ -1224,6 +1231,23 @@ public final class ReincarnateCommand {
     private static int setCreakingHunt(CommandContext<CommandSourceStack> ctx, boolean enabled) {
         PlayerMobConfig.setCreakingHunt(enabled);
         ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob Creaking handling "
+            + (enabled ? "enabled" : "disabled") + " for this session."), false);
+        return 1;
+    }
+
+    /** {@code /playermob goldenapplecombat} — report whether PlayerMobs eat golden apples in fights. */
+    private static int queryGoldenAppleCombat(CommandContext<CommandSourceStack> ctx) {
+        boolean on = PlayerMobConfig.goldenAppleCombat();
+        ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob golden apple combat is "
+            + (on ? "ON: quick-witted mobs eat golden apples in and before fights"
+                  : "OFF: mobs only eat golden apples as food, out of combat") + "."), false);
+        return 1;
+    }
+
+    /** {@code /playermob goldenapplecombat on|off} — flip golden apples in combat for this session. */
+    private static int setGoldenAppleCombat(CommandContext<CommandSourceStack> ctx, boolean enabled) {
+        PlayerMobConfig.setGoldenAppleCombat(enabled);
+        ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob golden apple combat "
             + (enabled ? "enabled" : "disabled") + " for this session."), false);
         return 1;
     }

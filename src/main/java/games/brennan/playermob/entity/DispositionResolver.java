@@ -321,6 +321,17 @@ public final class DispositionResolver {
     }
 
     /**
+     * How strong a foe is against the mob, by {@link #combatPower}: 1 is an even match, above 1 the foe is
+     * the stronger one.
+     */
+    public static double foeStrength(double selfPower, double foePower) {
+        return foePower / Math.max(selfPower, MIN_POWER);
+    }
+
+    /** Floor for a dying, unarmed mob's own power, so {@link #foeStrength} stays finite. */
+    private static final double MIN_POWER = 1.0E-3;
+
+    /**
      * The self/target power ratio a mid-band mob needs before it commits to a
      * fight, easing around the {@link #FF_FIGHT} pivot: a braver mob (ff 6) fights
      * even when slightly outmatched (0.9×), a more timid one (ff 4) needs an edge

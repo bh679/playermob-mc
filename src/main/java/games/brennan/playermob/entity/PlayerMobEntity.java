@@ -499,6 +499,8 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     private boolean readingBook;
     /** Server: the book in hand while reading, and the offhand item set aside for it. */
     private final ReadingHands readingHands = new ReadingHands();
+    /** The food (or other consumable) it is using up, and the hand item set aside for it. */
+    private final HeldConsumable heldConsumable = new HeldConsumable();
     /** Server: books this mob finished reading, burning where it dropped them. */
     private final BookBurner bookBurner = new BookBurner();
     /** Server: players with this mob's inventory menu open — reading waits until it's closed. */
@@ -1065,6 +1067,8 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         // while the mob is already alight — that's the priority-0 FireBucketGoal's job. See
         // DouseFireInPathGoal.
         this.goalSelector.addGoal(1, new DouseFireInPathGoal(this));
+        // A golden apple in, or just before, a fight. Priority 1 because it has to interrupt a running attack.
+        this.goalSelector.addGoal(1, new games.brennan.playermob.entity.goal.GoldenAppleGoal(this));
         // Carrying flint and steel? Use it like a player: light the ground under a food animal for the
         // killing blow (the animal dies burning, so the meat drops COOKED — then the mob stamps that fire
         // back out), and occasionally torch the ground under any other target that isn't already alight.
@@ -1232,7 +1236,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * else that is neither a shield nor a totem is left alone.
      */
     private void equipBestTotem() {
-        if (!isAlive() || readingHands.isActive()) return;
+        if (!isAlive() || readingHands.isActive() || heldConsumable.isActive()) return;
         if (isUsingItem() && getUsedItemHand() == InteractionHand.OFF_HAND) return; // a raised shield
         boolean low = TotemOffhandPolicy.lowHealth(getHealth(), getMaxHealth());
         ItemStack off = getOffhandItem();
@@ -1439,6 +1443,11 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         return readingHands;
     }
 
+    /** The consumable in hand; see {@link HeldConsumable}. */
+    public HeldConsumable heldConsumable() {
+        return heldConsumable;
+    }
+
     /**
      * Server: drop a book this mob has finished reading, alight — it burns away like a player's
      * book does in Dungeon Train (see {@link BookBurner}).
@@ -1474,6 +1483,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     public void onMenuViewer(boolean opened) {
         if (opened) {
             menuViewers++;
+            heldConsumable.settle(this);
             settleReading();
         } else {
             menuViewers = Math.max(0, menuViewers - 1);
@@ -2711,6 +2721,11 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     private static double combatPowerOf(LivingEntity entity) {
         double weaponScore = EquipmentEvaluator.score(entity.getMainHandItem());
         return DispositionResolver.combatPower(entity.getHealth(), weaponScore, entity.getArmorValue());
+    }
+
+    /** How strong {@code foe} is against this mob right now; see {@link DispositionResolver#foeStrength}. */
+    public double foeStrength(LivingEntity foe) {
+        return DispositionResolver.foeStrength(selfCombatPower(), combatPowerOf(foe));
     }
 
     // ---- Defend-loved-ones support (DefendLovedOneGoal) -------------------
@@ -4873,6 +4888,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     public void addAdditionalSaveData(net.minecraft.world.level.storage.ValueOutput out) {
         // Save the mob as if it weren't mid-read, without interrupting the read (see ReadingHands).
         Runnable resumeReading = readingHands.presentForSave(this);
+        Runnable resumeUse = heldConsumable.presentForSave(this); // the same for a bite
         try {
             super.addAdditionalSaveData(out);
             CompoundTag custom = new CompoundTag();
@@ -4880,6 +4896,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             out.store(TAG_CUSTOM, CompoundTag.CODEC, custom);
             writeInventoryToTag(out);
         } finally {
+            resumeUse.run();
             resumeReading.run();
         }
     }
@@ -4895,6 +4912,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     public void addAdditionalSaveData(CompoundTag tag) {
         // Save the mob as if it weren't mid-read, without interrupting the read (see ReadingHands).
         Runnable resumeReading = readingHands.presentForSave(this);
+        Runnable resumeUse = heldConsumable.presentForSave(this); // the same for a bite
         try {
             super.addAdditionalSaveData(tag);
             writeCustomTag(tag);
@@ -4906,6 +4924,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             //?} else {
             /*writeInventoryToTag(tag);*///?}
         } finally {
+            resumeUse.run();
             resumeReading.run();
         }
     }
@@ -5394,6 +5413,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     @Override
     public void die(DamageSource source) {
         closeOpenedContainer();
+        heldConsumable.settle(this); // likewise: the set-aside shield or totem back in hand, the food in the backpack
         settleReading(); // before any drops: a prop book never drops, a real one drops with the backpack
         refreshActivity(); // a dead mob shows nothing — clears a pulse or bag-check too
         // Credit the real player who killed this mob with their lifetime aggression — discounted
