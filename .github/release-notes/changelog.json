@@ -1728,6 +1728,22 @@
       "released": true,
       "released_in": "v0.148.0",
       "released_at": "2026-12-12T13:33:12Z"
+    },
+    {
+      "id": "echo-breach-swap",
+      "version": "0.150.0",
+      "type": "feat",
+      "title": "The best fighters now breach swap",
+      "summary": "PlayerMobs with top combat and swapping speed can punch through armour. If one carries a sword and a mace with Breach, watch out: your diamond armour will not save you for long.",
+      "highlights": [
+        "Only the most skilled mobs do it, and only against armour",
+        "Turn it off with /playermob breachswap off"
+      ],
+      "pr": 308,
+      "date": "2026-12-26",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }

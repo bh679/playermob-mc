@@ -312,6 +312,24 @@ public final class ItemDataCompat {
         //?}
     }
 
+    /** The Breach level on a mace; 0 for a mace without it, any other item, or a version with no maces. */
+    public static int maceBreachLevel(ItemStack stack) {
+        //? if >=1.21.1 {
+        if (!(stack.getItem() instanceof net.minecraft.world.item.MaceItem)) {
+            return 0;
+        }
+        for (it.unimi.dsi.fastutil.objects.Object2IntMap.Entry<Holder<net.minecraft.world.item.enchantment.Enchantment>> entry
+                : stack.getEnchantments().entrySet()) {
+            if (entry.getKey().is(net.minecraft.world.item.enchantment.Enchantments.BREACH)) {
+                return entry.getIntValue();
+            }
+        }
+        return 0;
+        //?} else {
+        /*return 0;*/
+        //?}
+    }
+
     // ---- STACK IDENTITY ---------------------------------------------------
 
     /**
