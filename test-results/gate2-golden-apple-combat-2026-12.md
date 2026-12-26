@@ -37,7 +37,7 @@ sizes a foe up one block sooner. The same runs on Fabric (all but the toggle) us
 
 ## Builds and unit tests
 
-- `chiseledBuild`: all eight jars. Forge was built only, not run in game.
+- `chiseledBuild`: all eight jars, again after merging breach swap. Forge was built only, not run in game.
 - Unit tests: pass on 1.20.1, 1.21.1, 1.21.11 and 26.2 (CI, final code). 8 are skipped on 1.21.11 and
   on 26.2, as before.
 
@@ -47,3 +47,21 @@ Tried against Dungeon Train 0.2884.0. The Mac was too busy (load 160 to 260, swa
 server took over 20 minutes to load and was stopped before any fight. Still to check: a reaction 10
 mob backs off only inside its own carriage group, never leaves the train or leaps, and eats in place
 at the group's end.
+
+## After merging breach swap (NeoForge 1.21.1, mod version 0.150.1)
+
+- Reaction 7: even foe, plain; strong foe, enchanted. It paused, stood still, then fought.
+- Reaction 10: even foe, plain, after backing off from 5 to 8 blocks. Strong foe, enchanted, eaten on
+  the spot most likely because it found no path back in its narrow pen.
+- Reaction 10 with a sword, a Breach mace and apples: backed off, ate, came back, then breach swapped.
+- Toggle off: reaction 7 and 10 never ate.
+
+**Slow mobs eat golden apples as plain food.**
+
+| Reaction | Health | Foe | Result |
+|---|---|---|---|
+| 0, 1, 2, 3 | 8 of 20 | none | ate two plain apples, one after the other |
+| 2 | 20 of 20 | none | did not eat |
+| 0, 2 | 10 of 20 | zombie | did not eat in the fight |
+
+Greeting another mob comes before a snack, as it already did for all food.
