@@ -465,6 +465,9 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     /** Server: ticks left on the gear-change pulse — see {@link #notifyLoadoutChanged()}. */
     private int loadoutPulseTicks;
 
+    /** The mace-for-sword flick around a melee hit — see {@link #strike}. */
+    private final BreachSwap breachSwap = new BreachSwap(this);
+
     /** Server: the idle bag-check goal is running — see {@link #setIdleBrowsing}. */
     private boolean idleBrowsing;
 
@@ -1220,6 +1223,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             tickActivityBlend();
         } else {
             keepVowOfPeace();
+            breachSwap.tick();
             if (tickCount % CARRIED_GEAR_REFRESH_TICKS == 0) {
                 equipBestTotem();
                 refreshCarriedGear();
@@ -4633,7 +4637,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * already in hand.
      */
     public void equipBestWeaponForTarget(LivingEntity target) {
-        if (target == null) return;
+        if (target == null || breachSwap.holding()) return;
         double distSq = distanceToSqr(target);
         double rangedSq = sq(PlayerMobConfig.rangedEngageDistance());
         double meleeSq = sq(PlayerMobConfig.meleeEngageDistance());
@@ -4665,6 +4669,16 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             desired = (melee != null) ? melee : ranged;
         }
         if (desired != null) ensureInMainhand(desired);
+    }
+
+    /** Server: land one melee hit on {@code target}, breach swapping for it when that hits harder. */
+    public void strike(LivingEntity target) {
+        breachSwap.beforeHit(target);
+        //? if >=1.21.11 {
+        /*doHurtTarget((ServerLevel) level(), target);
+        *///?} else {
+        doHurtTarget(target);
+        //?}
     }
 
     /** Swap {@code desired} into the main hand, returning the displaced item to the backpack. */

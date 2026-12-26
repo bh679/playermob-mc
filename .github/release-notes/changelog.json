@@ -1730,13 +1730,29 @@
       "released_at": "2026-12-12T13:33:12Z"
     },
     {
-      "id": "golden-apples-in-combat",
+      "id": "echo-breach-swap",
       "version": "0.150.0",
+      "type": "feat",
+      "title": "The best fighters now breach swap",
+      "summary": "PlayerMobs with top combat and swapping speed can punch through armour. If one carries a sword and a mace with Breach, watch out: your diamond armour will not save you for long.",
+      "highlights": [
+        "Only the most skilled mobs do it, and only against armour",
+        "Turn it off with /playermob breachswap off"
+      ],
+      "pr": 308,
+      "date": "2026-12-26",
+      "released": false,
+      "released_in": null,
+      "released_at": null
+    },
+    {
+      "id": "golden-apples-in-combat",
+      "version": "0.151.0",
       "type": "feat",
       "title": "Mobs eat golden apples in a fight",
       "summary": "Player mobs carrying golden apples now use them in combat. Quicker mobs are smarter about it, so watch out for a fast one with a full bag.",
       "highlights": [
-        "Slow mobs still forget the apple is there",
+        "Slow mobs only eat theirs as a snack, outside a fight",
         "Quicker mobs eat one before a tough fight, or when they are losing",
         "The quickest back away, eat, then come back for you",
         "Turn it off with /playermob goldenapplecombat off"

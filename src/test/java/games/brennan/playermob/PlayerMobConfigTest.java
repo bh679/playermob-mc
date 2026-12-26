@@ -47,6 +47,12 @@ class PlayerMobConfigTest {
     }
 
     @Test
+    void breachSwapCombatParses() {
+        assertTrue(PlayerMobConfig.parse(new Properties()).breachSwapCombat(), "on by default");
+        assertFalse(PlayerMobConfig.parse(props("breachSwapCombat", "false")).breachSwapCombat());
+    }
+
+    @Test
     void scavengeModesDefaultToEnabled() {
         var v = PlayerMobConfig.parse(new Properties());
         assertEquals(ScavengeMode.ENABLED, v.searchContainers());
