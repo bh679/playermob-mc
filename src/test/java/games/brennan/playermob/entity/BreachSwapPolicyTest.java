@@ -32,7 +32,7 @@ class BreachSwapPolicyTest {
         assertTrue(BreachSwapPolicy.applies(10, 10, true, true, 4, 1));
     }
 
-    /** A player's diamond sword (8) against full diamond, iron and leather, as vanilla CombatRules gives it. */
+    /** A player's netherite sword (8) against full diamond, iron and leather, as vanilla CombatRules gives it. */
     @Test
     void damageMatchesVanillaMaths() {
         assertEquals(2.24F, plain(8, 20, 8), 0.001F);
@@ -40,6 +40,13 @@ class BreachSwapPolicyTest {
         assertEquals(4.48F, plain(8, 15, 0), 0.001F);
         assertEquals(8.0F, swapped(8, 15, 0), 0.001F, "Breach can't push armour below nothing");
         assertEquals(10.34F, plain(11, 7, 0), 0.01F);
+    }
+
+    /** The figures measured in a running NeoForge 1.21.1 game: a diamond sword (7) against full diamond. */
+    @Test
+    void damageMatchesTheMeasuredHits() {
+        assertEquals(1.89F, plain(7, 20, 8), 0.001F);
+        assertEquals(6.09F, swapped(7, 20, 8), 0.001F);
     }
 
     @Test

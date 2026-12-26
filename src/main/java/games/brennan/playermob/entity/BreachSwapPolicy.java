@@ -16,7 +16,7 @@ public final class BreachSwapPolicy {
 
     /** The reaction speed needed on both channels. */
     static final int REQUIRED_SKILL = DispositionTraits.MAX;
-    /** How long (ticks) the mace stays in hand after the hit: one arm swing, so it can be seen. */
+    /** How long (ticks, counting the hit's own) the mace stays in hand: one arm swing, so it can be seen. */
     public static final int HOLD_TICKS = 6;
 
     // Vanilla CombatRules.getDamageAfterAbsorb.
