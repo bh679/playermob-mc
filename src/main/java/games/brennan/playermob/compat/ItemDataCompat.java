@@ -108,6 +108,28 @@ public final class ItemDataCompat {
         //?}
     }
 
+    /** True if any effect eating {@code stack} can give is already on {@code target}. */
+    public static boolean hasAnyFoodEffect(ItemStack stack, LivingEntity target) {
+        //? if >=1.21.11 {
+        /*net.minecraft.world.item.component.Consumable consumable = stack.get(DataComponents.CONSUMABLE);
+        if (consumable == null) return false;
+        for (net.minecraft.world.item.consume_effects.ConsumeEffect effect : consumable.onConsumeEffects()) {
+            if (effect instanceof net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect apply
+                    && apply.effects().stream().anyMatch(e -> target.hasEffect(e.getEffect()))) {
+                return true;
+            }
+        }
+        return false;
+        *///?} else if >=1.21.1 {
+        FoodProperties food = foodProperties(stack);
+        return food != null && food.effects().stream().anyMatch(e -> target.hasEffect(e.effect().getEffect()));
+        //?} else {
+        /*FoodProperties food = foodProperties(stack);
+        return food != null
+            && food.getEffects().stream().anyMatch(e -> target.hasEffect(e.getFirst().getEffect()));*/
+        //?}
+    }
+
     /**
      * The sound played while eating {@code stack}. Pre-26 the eating sound came from the
      * entity ({@code LivingEntity.getEatingSound(stack)}); 26.x moved it onto the

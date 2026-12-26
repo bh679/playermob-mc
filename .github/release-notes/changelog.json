@@ -1744,6 +1744,24 @@
       "released": true,
       "released_in": "v0.150.0",
       "released_at": "2026-12-26T16:26:51Z"
+    },
+    {
+      "id": "golden-apples-in-combat",
+      "version": "0.151.0",
+      "type": "feat",
+      "title": "Mobs eat golden apples in a fight",
+      "summary": "Player mobs carrying golden apples now use them in combat. Quicker mobs are smarter about it, so watch out for a fast one with a full bag.",
+      "highlights": [
+        "Slow mobs only eat theirs as a snack, outside a fight",
+        "Quicker mobs eat one before a tough fight, or when they are losing",
+        "The quickest back away, eat, then come back for you",
+        "Turn it off with /playermob goldenapplecombat off"
+      ],
+      "pr": 307,
+      "date": "2026-12-26",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
