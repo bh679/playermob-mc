@@ -1739,6 +1739,7 @@
         "Only the most skilled mobs do it, and only against armour",
         "Turn it off with /playermob breachswap off"
       ],
+      "pr": 308,
       "date": "2026-12-26",
       "released": false,
       "released_in": null,
