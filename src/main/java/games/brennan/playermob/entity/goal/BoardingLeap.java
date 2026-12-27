@@ -1,0 +1,64 @@
+package games.brennan.playermob.entity.goal;
+
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Heights, reach and jump maths for climbing back onto a moving train; see {@link TrainRecoveryGoal}.
+ * No world access, so all of it is unit-tested.
+ *
+ * <p><b>Heights.</b> The bottom of a carriage's box is the underside of its floor. It wobbles (77.99 one
+ * tick, 78.00 the next), so it is always rounded: {@code floor} flipped the answer between ticks. The
+ * surface a mob stands on is one block above it.</p>
+ *
+ * <p><b>The jump.</b> A mob beside the train is not carried by it, and vanilla air control is far too weak
+ * to cross to the deck: a standing jump covers about one block. So the leap sets its own speed each tick,
+ * like {@link GapLeap}, on top of the train's: a full jump, to clear the deck's railing, at a sprint until
+ * it is over its landing spot, where it stays until it comes down.</p>
+ */
+public final class BoardingLeap {
+
+    /** Farthest landing spot (blocks, level) worth leaping at. */
+    public static final double MAX_REACH = 3.5;
+    /**
+     * Farthest from the carriage's side a mob may stand and still wait for an opening. The outer half-block
+     * or so of a carriage is wall or railing, so from farther out nothing behind it is in reach.
+     */
+    static final double STAND_DISTANCE = 1.9;
+    /** Give up on a leap that has not landed by now. */
+    static final int FLIGHT_TIMEOUT_TICKS = 30;
+    /** Not read as landed before this, so the launch tick doesn't count. */
+    static final int MIN_AIRBORNE_TICKS = 3;
+    /** A stairway must climb at least this far above the mob; less is just the ground. */
+    static final int MIN_STAIRS_RISE = 2;
+
+    /** Upward speed that clears 1.5 blocks, to place a block above a slab the mob stands on. */
+    static final double JUMP_FROM_SLAB = 0.48;
+
+    private BoardingLeap() {}
+
+    /** Block Y of the feet of a mob standing on the deck. */
+    static int deckFeetY(AABB carriage) {
+        return (int) Math.round(carriage.minY) + 1;
+    }
+
+    /** True if standing with the feet in block {@code feetY} is level with the deck or higher. */
+    static boolean isLevelWithDeck(int feetY, AABB carriage) {
+        return feetY >= deckFeetY(carriage);
+    }
+
+    /** True if a route up to {@code topFeetY} really climbs, rather than being the ground the mob is on. */
+    static boolean leadsUp(int feetY, int topFeetY) {
+        return topFeetY - feetY >= MIN_STAIRS_RISE;
+    }
+
+    /**
+     * Velocity for one tick of the leap: a sprint toward {@code target}, easing to a stop over it so the
+     * mob cannot overshoot, plus the train's own speed.
+     */
+    static Vec3 flightVelocity(Vec3 from, Vec3 target, double trainSpeedX, double vy) {
+        double distance = Math.hypot(target.x - from.x, target.z - from.z);
+        return GapLeap.launchVelocity(from, target, Math.min(GapLeap.SPRINT_SPEED, distance), vy)
+                .add(trainSpeedX, 0.0, 0.0);
+    }
+}
