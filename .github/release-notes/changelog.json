@@ -1793,6 +1793,24 @@
       "released": true,
       "released_in": "v0.153.0",
       "released_at": "2026-12-27T08:56:16Z"
+    },
+    {
+      "id": "potion-combat",
+      "version": "0.154.0",
+      "type": "feat",
+      "title": "Mobs use their potions in a fight",
+      "summary": "Mobs that carry potions now drink and throw them when it counts, and quicker mobs do it more cleverly.",
+      "highlights": [
+        "Average mobs drink a healing potion when a tough fight is going badly",
+        "Quick mobs drink Strength before a hard fight and throw harmful potions at their foe",
+        "The quickest back off first, aim well, and keep their friends out of the splash",
+        "Turn it off with `/playermob potioncombat off`"
+      ],
+      "pr": 311,
+      "date": "2026-12-27",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }

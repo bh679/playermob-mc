@@ -504,6 +504,8 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     private final ReadingHands readingHands = new ReadingHands();
     /** The food (or other consumable) it is using up, and the hand item set aside for it. */
     private final HeldConsumable heldConsumable = new HeldConsumable();
+    /** Server: what it has already used in this fight. */
+    private final FightConsumables fightConsumables = new FightConsumables();
     /** Server: books this mob finished reading, burning where it dropped them. */
     private final BookBurner bookBurner = new BookBurner();
     /** Server: players with this mob's inventory menu open — reading waits until it's closed. */
@@ -1070,8 +1072,11 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         // while the mob is already alight — that's the priority-0 FireBucketGoal's job. See
         // DouseFireInPathGoal.
         this.goalSelector.addGoal(1, new DouseFireInPathGoal(this));
-        // A golden apple in, or just before, a fight. Priority 1 because it has to interrupt a running attack.
+        // Potions and golden apples in, or just before, a fight. Priority 1 because they have to interrupt a
+        // running attack. The order is the preference: a helpful potion, else an apple, then a harmful throw.
+        this.goalSelector.addGoal(1, new games.brennan.playermob.entity.goal.HelpfulPotionGoal(this));
         this.goalSelector.addGoal(1, new games.brennan.playermob.entity.goal.GoldenAppleGoal(this));
+        this.goalSelector.addGoal(1, new games.brennan.playermob.entity.goal.HarmfulPotionGoal(this));
         // Carrying flint and steel? Use it like a player: light the ground under a food animal for the
         // killing blow (the animal dies burning, so the meat drops COOKED — then the mob stamps that fire
         // back out), and occasionally torch the ground under any other target that isn't already alight.
@@ -1213,6 +1218,9 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      */
     @Override
     public void tick() {
+        Vec3 here = position();
+        lastStep = tickStart == null ? Vec3.ZERO : here.subtract(tickStart);
+        tickStart = here;
         super.tick();
         // The arm-swing animation progress (swingTime → attackAnim) wasn't advancing for this
         // entity — it froze at the start of a swing, so punch/attack swings never animated. Advance
@@ -1229,6 +1237,19 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
                 refreshCarriedGear();
             }
         }
+    }
+
+    /** Longer than this in one tick (blocks) is a teleport, not a step. */
+    private static final double LONGEST_STEP = 1.0;
+    private Vec3 tickStart;
+    private Vec3 lastStep = Vec3.ZERO;
+
+    /**
+     * How far the mob moved over the last tick, a train carrying it included. While it thinks, its own
+     * {@code xo} has already been reset to where it is now, and its velocity leaves the train out.
+     */
+    public Vec3 lastStep() {
+        return lastStep.length() > LONGEST_STEP ? Vec3.ZERO : lastStep;
     }
 
     // ---- Totem in the offhand --------------------------------------------
@@ -1445,6 +1466,11 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     /** Server: the held book while reading — see {@link ReadingHands}. */
     public ReadingHands readingHands() {
         return readingHands;
+    }
+
+    /** What this mob has used in the current fight; see {@link FightConsumables}. */
+    public FightConsumables fightConsumables() {
+        return fightConsumables;
     }
 
     /** The consumable in hand; see {@link HeldConsumable}. */

@@ -3,9 +3,12 @@ package games.brennan.playermob.entity.goal;
 import games.brennan.playermob.PlayerMobConfig;
 import games.brennan.playermob.compat.ItemDataCompat;
 import games.brennan.playermob.compat.PlayerMobTotemHooks;
+import games.brennan.playermob.entity.CombatConsumablePolicy.Moment;
+import games.brennan.playermob.entity.CombatConsumablePolicy.Tier;
 import games.brennan.playermob.entity.GoldenApplePolicy;
 import games.brennan.playermob.entity.PlayerMobEntity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -31,7 +34,7 @@ public final class GoldenAppleGoal extends CombatConsumableGoal {
     }
 
     @Override
-    protected int chooseSlot(double foeStrength) {
+    protected int chooseSlot(Moment moment, Tier tier, LivingEntity foe, double foeStrength) {
         int plain = findSlot(Items.GOLDEN_APPLE);
         int enchanted = findSlot(Items.ENCHANTED_GOLDEN_APPLE);
         if (plain < 0 && enchanted < 0) return -1;
@@ -61,7 +64,7 @@ public final class GoldenAppleGoal extends CombatConsumableGoal {
     }
 
     @Override
-    protected int useTicks() {
+    protected int useTicks(ItemStack item) {
         return FoodBite.EAT_TICKS;
     }
 
@@ -76,7 +79,7 @@ public final class GoldenAppleGoal extends CombatConsumableGoal {
     }
 
     @Override
-    protected void applyEffect(ItemStack item) {
+    protected void applyEffect(ItemStack item, LivingEntity foe) {
         FoodBite.apply(mob, item);
     }
 

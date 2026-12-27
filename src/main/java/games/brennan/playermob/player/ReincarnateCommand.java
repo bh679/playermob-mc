@@ -98,6 +98,9 @@ import java.util.Collection;
  *   <li>{@code /playermob goldenapplecombat [on|off]} — toggle (or report) golden apples in combat for
  *       this session: when {@code on}, a quick-witted PlayerMob eats the golden apples it carries in and
  *       just before fights. A session override of the config flag.</li>
+ *   <li>{@code /playermob potioncombat [on|off]} — toggle (or report) potions in combat for this
+ *       session: when {@code on}, a quick-witted PlayerMob drinks and throws the potions it carries in
+ *       and just before fights. A session override of the config flag.</li>
  *   <li>{@code /playermob breachswap [on|off]} — toggle (or report) breach swapping for this session:
  *       when {@code on}, a top-skilled PlayerMob with a sword and a Breach mace flicks to the mace as it
  *       hits an armoured foe. A session override of the config flag.</li>
@@ -229,6 +232,10 @@ public final class ReincarnateCommand {
                     .executes(ReincarnateCommand::queryGoldenAppleCombat)
                     .then(Commands.literal("on").executes(ctx -> setGoldenAppleCombat(ctx, true)))
                     .then(Commands.literal("off").executes(ctx -> setGoldenAppleCombat(ctx, false))))
+                .then(Commands.literal("potioncombat")
+                    .executes(ReincarnateCommand::queryPotionCombat)
+                    .then(Commands.literal("on").executes(ctx -> setPotionCombat(ctx, true)))
+                    .then(Commands.literal("off").executes(ctx -> setPotionCombat(ctx, false))))
                 .then(Commands.literal("breachswap")
                     .executes(ReincarnateCommand::queryBreachSwap)
                     .then(Commands.literal("on").executes(ctx -> setBreachSwap(ctx, true)))
@@ -1255,6 +1262,23 @@ public final class ReincarnateCommand {
     private static int setGoldenAppleCombat(CommandContext<CommandSourceStack> ctx, boolean enabled) {
         PlayerMobConfig.setGoldenAppleCombat(enabled);
         ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob golden apple combat "
+            + (enabled ? "enabled" : "disabled") + " for this session."), false);
+        return 1;
+    }
+
+    /** {@code /playermob potioncombat} — report whether PlayerMobs use potions in fights. */
+    private static int queryPotionCombat(CommandContext<CommandSourceStack> ctx) {
+        boolean on = PlayerMobConfig.potionCombat();
+        ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob potion combat is "
+            + (on ? "ON: quick-witted mobs drink and throw the potions they carry"
+                  : "OFF: mobs only carry potions") + "."), false);
+        return 1;
+    }
+
+    /** {@code /playermob potioncombat on|off} — flip potions in combat for this session. */
+    private static int setPotionCombat(CommandContext<CommandSourceStack> ctx, boolean enabled) {
+        PlayerMobConfig.setPotionCombat(enabled);
+        ctx.getSource().sendSuccess(() -> Component.literal("PlayerMob potion combat "
             + (enabled ? "enabled" : "disabled") + " for this session."), false);
         return 1;
     }

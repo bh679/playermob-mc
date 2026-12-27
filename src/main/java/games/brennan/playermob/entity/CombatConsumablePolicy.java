@@ -1,9 +1,10 @@
 package games.brennan.playermob.entity;
 
 /**
- * When a {@link PlayerMobEntity} uses something from its backpack (a golden apple, later a potion) in or
+ * When a {@link PlayerMobEntity} uses something from its backpack (a golden apple, a potion) in or
  * just before a fight, and how well it goes about it. Pure decisions on primitives, no world, so they
- * unit-test. What is particular to one kind of item lives with that item (see {@link GoldenApplePolicy}).
+ * unit-test. What is particular to one kind of item lives with that item ({@link GoldenApplePolicy},
+ * {@link PotionPolicy}).
  *
  * <p>As with a Creaking ({@link CreakingHuntPolicy}), {@link DispositionTraits#reactionSpeed() reaction
  * speed} stands for how quick-witted the mob is:</p>
@@ -55,6 +56,23 @@ public final class CombatConsumablePolicy {
     static final int SPACE_NO_GAIN_TICKS = 40;
     /** Longest it looks for a way out without finding one (half a second). */
     static final int SPACE_NO_PATH_TICKS = 10;
+
+    /** With no target seen for this long (10 s) the fight is over, and the same foe is sized up afresh. */
+    static final int FIGHT_OVER_TICKS = 200;
+    /** After using something, a losing mob fights on for this long (5 s) before it uses more. */
+    static final int USE_GAP_TICKS = 100;
+    /** A foe this many hits from dead is finished off; stopping to use something takes about as long. */
+    static final int FINISHING_HITS = 3;
+
+    /** What the item is wanted for. */
+    public enum Moment {
+        /** The fight with this foe is opening. */
+        OPENING,
+        /** The mob is losing. */
+        LOSING,
+        /** Something else is wrong (on fire, drowning), foe or not. */
+        SITUATION
+    }
 
     public enum Tier { NEVER, OUTMATCHED, STEADY, TACTICAL }
 
@@ -118,6 +136,16 @@ public final class CombatConsumablePolicy {
             case STEADY -> health <= maxHealth * STEADY_HEALTH;
             case TACTICAL -> health <= maxHealth * TACTICAL_HEALTH;
         };
+    }
+
+    /** Whether the foe is so nearly dead that a mob of this tier fights on, however hurt it is itself. */
+    public static boolean finishesOff(Tier tier, float foeHealth, double attackDamage) {
+        return (tier == Tier.STEADY || tier == Tier.TACTICAL) && foeHealth <= attackDamage * FINISHING_HITS;
+    }
+
+    /** Whether the last use, {@code ticksSince} ago, is too recent for another. */
+    public static boolean tooSoon(int ticksSince) {
+        return ticksSince < USE_GAP_TICKS;
     }
 
     /** How long the mob hesitates before it starts. */

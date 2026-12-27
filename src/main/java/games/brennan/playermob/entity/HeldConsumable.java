@@ -127,7 +127,8 @@ public final class HeldConsumable {
         stash = ItemStack.EMPTY;
     }
 
-    private static void stow(PlayerMobEntity mob, ItemStack stack) {
+    /** Put {@code stack} in the backpack, or on the ground if it is full. */
+    public static void stow(PlayerMobEntity mob, ItemStack stack) {
         if (stack.isEmpty()) return;
         ItemStack left = mob.getInventory().addItem(stack);
         if (!left.isEmpty()) mob.dropAtLocation(left);
