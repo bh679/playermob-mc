@@ -12,6 +12,7 @@ import games.brennan.playermob.entity.ReactionChannel;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.item.ItemStack;
@@ -179,6 +180,7 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
             if (opens(tier, target, strength) && (strengthensSelf() || !usedJustNow) && chooseSlot(Moment.OPENING, tier, target, strength) >= 0) {
                 wanted = Moment.OPENING;
             } else if (!usedJustNow && neededMidFight(tier, target)
+                    && !CombatConsumablePolicy.finishesOff(tier, target.getHealth(), mob.getAttributeValue(Attributes.ATTACK_DAMAGE))
                     && chooseSlot(Moment.LOSING, tier, target, strength) >= 0) {
                 wanted = Moment.LOSING;
             }

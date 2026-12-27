@@ -83,6 +83,16 @@ class CombatConsumablePolicyTest {
     }
 
     @Test
+    void finishesOffAFoeThatIsNearlyDead() {
+        for (int reaction : new int[] {6, 7, 8, 10}) {
+            Tier tier = CombatConsumablePolicy.tierFor(reaction);
+            assertTrue(CombatConsumablePolicy.finishesOff(tier, 24F, 8.0), "three hits left");
+            assertFalse(CombatConsumablePolicy.finishesOff(tier, 24.5F, 8.0), "four hits left");
+        }
+        assertFalse(CombatConsumablePolicy.finishesOff(CombatConsumablePolicy.tierFor(5), 1F, 8.0), "not that clever");
+    }
+
+    @Test
     void backsOffUntilClearOrCornered() {
         assertEquals(Space.KEEP_GOING, CombatConsumablePolicy.space(3.0, 10, 5, 0));
         assertEquals(Space.CLEAR, CombatConsumablePolicy.space(8.0, 0, 0, 0));

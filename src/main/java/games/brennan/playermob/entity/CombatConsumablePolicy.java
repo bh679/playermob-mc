@@ -61,6 +61,8 @@ public final class CombatConsumablePolicy {
     static final int FIGHT_OVER_TICKS = 200;
     /** After using something, a losing mob fights on for this long (5 s) before it uses more. */
     static final int USE_GAP_TICKS = 100;
+    /** A foe this many hits from dead is finished off; stopping to use something takes about as long. */
+    static final int FINISHING_HITS = 3;
 
     /** What the item is wanted for. */
     public enum Moment {
@@ -134,6 +136,11 @@ public final class CombatConsumablePolicy {
             case STEADY -> health <= maxHealth * STEADY_HEALTH;
             case TACTICAL -> health <= maxHealth * TACTICAL_HEALTH;
         };
+    }
+
+    /** Whether the foe is so nearly dead that a mob of this tier fights on, however hurt it is itself. */
+    public static boolean finishesOff(Tier tier, float foeHealth, double attackDamage) {
+        return (tier == Tier.STEADY || tier == Tier.TACTICAL) && foeHealth <= attackDamage * FINISHING_HITS;
     }
 
     /** Whether the last use, {@code ticksSince} ago, is too recent for another. */
