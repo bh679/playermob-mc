@@ -41,6 +41,7 @@ import games.brennan.playermob.entity.goal.StayNearGoal;
 import games.brennan.playermob.entity.goal.EndCrystalCombatGoal;
 import games.brennan.playermob.entity.goal.TntCombatGoal;
 import games.brennan.playermob.entity.goal.ReachTargetGoal;
+import games.brennan.playermob.entity.goal.TrainLandingDiag;
 import games.brennan.playermob.entity.goal.TrainMotionDiag;
 import games.brennan.playermob.entity.goal.TrainRecoveryGoal;
 import games.brennan.playermob.entity.goal.WeaponAwareAttackGoal;
@@ -2093,6 +2094,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         } else if (diagWasConfined) {
             TrainMotionDiag.fell(this, diagLastGoals, diagLastGroup);
         }
+        TrainLandingDiag.tick(this, diagLastGoals);
         diagWasConfined = confined;
         if (this.tickCount % TrainMotionDiag.SAMPLE_INTERVAL_TICKS == 0) {
             TrainMotionDiag.sample(this, confined);
