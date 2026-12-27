@@ -41,7 +41,7 @@ import java.util.UUID;
  */
 public abstract class CombatConsumableGoal extends Goal implements DescribableGoal {
 
-    /** After calling off a use at the last moment, wait this long (10 s) before trying again. */
+    /** After calling off a use at the last moment, fight on for this long (10 s) before trying again. */
     private static final int CALLED_OFF_TICKS = 200;
     private static final float LOOK_SPEED = 30.0F;
 
@@ -168,9 +168,11 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
         double strength = target == null ? 0 : mob.foeStrength(target);
         Moment wanted = null;
         if (target != null && !isPrey(target)) {
-            if (opens(tier, target, strength) && chooseSlot(Moment.OPENING, tier, target, strength) >= 0) {
+            boolean usedJustNow = used().usedJustNow(mob.tickCount);
+            // Two in a row would leave the mob taking hits for too long, so an attack waits its turn.
+            if (opens(tier, target, strength) && (strengthensSelf() || !usedJustNow) && chooseSlot(Moment.OPENING, tier, target, strength) >= 0) {
                 wanted = Moment.OPENING;
-            } else if (!used().usedJustNow(mob.tickCount) && neededMidFight(tier, target)
+            } else if (!usedJustNow && neededMidFight(tier, target)
                     && chooseSlot(Moment.LOSING, tier, target, strength) >= 0) {
                 wanted = Moment.LOSING;
             }
@@ -273,10 +275,10 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
         phaseTicks = 0;
         Tier tier = tier();
         int slot = chooseSlot(moment, tier, foe, foeStrength);
-        boolean clear = slot < 0 || clearToUse(slot, tier, foe);
-        if (!clear) notBefore = mob.tickCount + CALLED_OFF_TICKS;
-        if (!clear || !held().begin(mob, slot, hand())) {
-            phase = Phase.IDLE; // called off, or the item went, or something else already gave its effects
+        if (slot < 0 || !clearToUse(slot, tier, foe) || !held().begin(mob, slot, hand())) {
+            // The item went, something else already gave its effects, or now is no good after all.
+            notBefore = mob.tickCount + CALLED_OFF_TICKS;
+            phase = Phase.IDLE;
             return;
         }
         phase = Phase.USE;

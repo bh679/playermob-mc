@@ -2,6 +2,8 @@ package games.brennan.playermob.entity;
 
 import games.brennan.playermob.entity.CombatConsumablePolicy.Tier;
 
+import net.minecraft.world.phys.Vec3;
+
 import java.util.List;
 import java.util.Set;
 
@@ -55,6 +57,13 @@ public final class PotionPolicy {
     public static final double THROW_RANGE = 10.0;
     /** A splash reaches 4 blocks; closer than this a careful mob would catch itself in it. */
     static final double SELF_SAFE_DISTANCE = 5.0;
+    /** How fast (blocks a tick) a thrown potion covers the ground; a witch's throw. */
+    static final double THROW_SPEED = 0.75;
+    /** What a thrown potion falls each tick, and the share of its speed it keeps. */
+    static final double POTION_GRAVITY = 0.05;
+    static final double POTION_DRAG = 0.99;
+    /** Farthest (blocks) ahead of a moving foe a throw is aimed. */
+    private static final double MAX_LEAD = 3.0;
     /** Aim error per point of reaction speed short of 10; 8 at reaction 6, as a witch's always is. */
     private static final float AIM_ERROR_PER_POINT = 2.0F;
 
@@ -110,6 +119,29 @@ public final class PotionPolicy {
     /** Whether a careful mob is too close to its foe to throw something harmful at it. */
     public static boolean wouldCatchSelf(double distanceToFoe) {
         return distanceToFoe < SELF_SAFE_DISTANCE;
+    }
+
+    /**
+     * The launch velocity that lands a potion on a foe.
+     *
+     * @param toFoe   from the thrower's hand to the point to hit
+     * @param foeStep how far the foe moved in the last tick
+     */
+    public static Vec3 throwVelocity(Vec3 toFoe, Vec3 foeStep) {
+        double flight = flightTicks(toFoe.horizontalDistance());
+        Vec3 lead = new Vec3(foeStep.x, 0, foeStep.z).scale(flight);
+        if (lead.length() > MAX_LEAD) lead = lead.normalize().scale(MAX_LEAD);
+        Vec3 aim = toFoe.add(lead);
+        double distance = aim.horizontalDistance();
+        double ticks = Math.max(1, flightTicks(distance));
+        double up = (aim.y + POTION_GRAVITY * ticks * (ticks - 1) / 2) / ticks;
+        double level = distance < 1.0E-6 ? 0 : THROW_SPEED / distance;
+        return new Vec3(aim.x * level, up, aim.z * level);
+    }
+
+    /** Ticks a potion takes to cover {@code distance}, slowing down as it goes. */
+    private static double flightTicks(double distance) {
+        return Math.log(1 - distance * (1 - POTION_DRAG) / THROW_SPEED) / Math.log(POTION_DRAG);
     }
 
     /** How far off the throw may go, as {@code Projectile.shoot}'s inaccuracy. */

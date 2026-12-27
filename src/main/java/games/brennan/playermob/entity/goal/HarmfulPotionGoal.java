@@ -29,10 +29,8 @@ public final class HarmfulPotionGoal extends PotionGoal {
     /** The splash's 4 blocks, and a little for a wide throw. */
     private static final double SPARE_RADIUS = 5.0;
 
-    // A witch's throw: aimed at the legs, and a little higher for each block of distance.
-    private static final float THROW_SPEED = 0.75F;
-    private static final double AIM_BELOW_EYES = 1.1;
-    private static final double RISE_PER_BLOCK = 0.2;
+    /** A thrown potion leaves this far below the thrower's eyes. */
+    private static final double HAND_BELOW_EYES = 0.1;
 
     public HarmfulPotionGoal(PlayerMobEntity mob) {
         super(mob);
@@ -120,14 +118,10 @@ public final class HarmfulPotionGoal extends PotionGoal {
 
     @Override
     protected void applyEffect(ItemStack item, LivingEntity foe) {
-        int reaction = mob.reactionSpeed(reactionChannel());
-        Vec3 motion = foe.getDeltaMovement();
-        // Aim where the foe is headed. Only a steady hand has little enough error for that to matter.
-        double flightTicks = mob.distanceTo(foe) / THROW_SPEED;
-        double x = foe.getX() + motion.x * flightTicks - mob.getX();
-        double z = foe.getZ() + motion.z * flightTicks - mob.getZ();
-        double y = foe.getEyeY() - AIM_BELOW_EYES - mob.getEyeY();
-        double rise = Math.sqrt(x * x + z * z) * RISE_PER_BLOCK;
-        throwPotion(item, new Vec3(x, y + rise, z), THROW_SPEED, PotionPolicy.aimError(reaction));
+        Vec3 hand = mob.getEyePosition().subtract(0, HAND_BELOW_EYES, 0);
+        Vec3 step = new Vec3(foe.getX() - foe.xo, 0, foe.getZ() - foe.zo);
+        Vec3 velocity = PotionPolicy.throwVelocity(foe.position().subtract(hand), step);
+        float aimError = PotionPolicy.aimError(mob.reactionSpeed(reactionChannel()));
+        throwPotion(item, velocity, (float) velocity.length(), aimError);
     }
 }

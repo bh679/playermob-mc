@@ -7,6 +7,7 @@ import games.brennan.playermob.entity.PotionPolicy.Nature;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -125,6 +126,31 @@ class PotionPolicyTest {
         assertEquals(8F, PotionPolicy.aimError(6));
         assertEquals(4F, PotionPolicy.aimError(8));
         assertEquals(0F, PotionPolicy.aimError(10));
+    }
+
+    @Test
+    void aThrowLandsAtTheFoesFeet() {
+        for (double distance = 2; distance <= PotionPolicy.THROW_RANGE; distance += 1) {
+            assertEquals(distance, landing(new Vec3(distance, -1.5, 0), Vec3.ZERO), 0.8, "at " + distance);
+        }
+    }
+
+    @Test
+    void aThrowLeadsAMovingFoe() {
+        double landing = landing(new Vec3(8, -1.5, 0), new Vec3(-0.1, 0, 0));
+        assertTrue(landing < 7.3 && landing > 5.5, "landed at " + landing);
+        assertTrue(landing(new Vec3(8, -1.5, 0), new Vec3(-5, 0, 0)) > 4, "a lurch doesn't throw the aim far off");
+    }
+
+    /** Fly the potion as the game does, and say how far out it comes down to the target's height. */
+    private static double landing(Vec3 toFoe, Vec3 step) {
+        Vec3 velocity = PotionPolicy.throwVelocity(toFoe, step);
+        Vec3 at = Vec3.ZERO;
+        for (int tick = 0; tick < 100 && (at.y > toFoe.y || velocity.y > 0); tick++) {
+            at = at.add(velocity);
+            velocity = velocity.scale(PotionPolicy.POTION_DRAG).subtract(0, PotionPolicy.POTION_GRAVITY, 0);
+        }
+        return at.x;
     }
 
     @Test
