@@ -2,6 +2,7 @@ package games.brennan.playermob.entity.goal;
 
 import games.brennan.playermob.PlayerMobConfig;
 import games.brennan.playermob.compat.PotionCompat;
+import games.brennan.playermob.entity.CombatConsumablePolicy;
 import games.brennan.playermob.entity.CombatConsumablePolicy.Moment;
 import games.brennan.playermob.entity.CombatConsumablePolicy.Tier;
 import games.brennan.playermob.entity.DispositionResolver;
@@ -31,6 +32,9 @@ public final class HarmfulPotionGoal extends PotionGoal {
 
     /** A thrown potion leaves this far below the thrower's eyes. */
     private static final double HAND_BELOW_EYES = 0.1;
+
+    /** How long the mob stays out of the splash it has just thrown. */
+    private int standClearTicks;
 
     public HarmfulPotionGoal(PlayerMobEntity mob) {
         super(mob);
@@ -76,7 +80,11 @@ public final class HarmfulPotionGoal extends PotionGoal {
 
     /** Whether the potion would hurt the mob and its friends too, unlike healing thrown at the undead. */
     private boolean hurtsTheLiving(int slot) {
-        List<Effect> effects = PotionCompat.effectsOn(mob.getInventory().getItem(slot), mob);
+        return hurtsTheLiving(mob.getInventory().getItem(slot));
+    }
+
+    private boolean hurtsTheLiving(ItemStack potion) {
+        List<Effect> effects = PotionCompat.effectsOn(potion, mob);
         return PotionPolicy.classify(effects) == Kind.HARMFUL;
     }
 
@@ -117,11 +125,20 @@ public final class HarmfulPotionGoal extends PotionGoal {
     }
 
     @Override
+    protected int standClearTicks() {
+        return standClearTicks;
+    }
+
+    @Override
     protected void applyEffect(ItemStack item, LivingEntity foe) {
         Vec3 hand = mob.getEyePosition().subtract(0, HAND_BELOW_EYES, 0);
         Vec3 step = new Vec3(foe.getX() - foe.xo, 0, foe.getZ() - foe.zo);
-        Vec3 velocity = PotionPolicy.throwVelocity(foe.position().subtract(hand), step);
-        float aimError = PotionPolicy.aimError(mob.reactionSpeed(reactionChannel()));
+        Vec3 toFoe = foe.position().subtract(hand);
+        int reaction = mob.reactionSpeed(reactionChannel());
+        boolean careful = PotionPolicy.throwsWithCare(CombatConsumablePolicy.tierFor(reaction)) && hurtsTheLiving(item);
+        Vec3 velocity = PotionPolicy.throwVelocity(toFoe, step, careful);
+        float aimError = PotionPolicy.aimError(reaction);
+        standClearTicks = careful ? PotionPolicy.landsWithin(toFoe.horizontalDistance()) : 0;
         throwPotion(item, velocity, (float) velocity.length(), aimError);
     }
 }

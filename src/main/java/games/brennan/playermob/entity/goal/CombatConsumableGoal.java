@@ -45,7 +45,7 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
     private static final int CALLED_OFF_TICKS = 200;
     private static final float LOOK_SPEED = 30.0F;
 
-    private enum Phase { IDLE, PAUSE, MAKE_SPACE, USE }
+    private enum Phase { IDLE, PAUSE, MAKE_SPACE, USE, STAND_CLEAR }
 
     protected final PlayerMobEntity mob;
     private final SpaceMaker spaceMaker;
@@ -141,6 +141,11 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
     protected void onUseTick(ItemStack item, int tick) {
     }
 
+    /** How long to stay put after the use before rejoining the fight. Asked once the item has taken effect. */
+    protected int standClearTicks() {
+        return 0;
+    }
+
     /** The item is used up and the hand is restored. */
     protected void onUsed(ItemStack used) {
     }
@@ -152,6 +157,7 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
         return switch (phase) {
             case PAUSE -> "hesitating";
             case MAKE_SPACE -> "backing off";
+            case STAND_CLEAR -> "standing clear";
             case IDLE, USE -> null;
         };
     }
@@ -219,6 +225,7 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
                     : fighting;
             }
             case USE -> mob.isAlive();
+            case STAND_CLEAR -> mob.isAlive() && phaseTicks > 0;
         };
     }
 
@@ -249,6 +256,7 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
             case PAUSE -> tickPause();
             case MAKE_SPACE -> tickMakeSpace();
             case USE -> tickUse();
+            case STAND_CLEAR -> phaseTicks--;
             case IDLE -> { }
         }
     }
@@ -295,7 +303,8 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
         if (phaseTicks < useTicks(item)) return;
         applyEffect(item, foe);
         ItemStack done = held().finish(mob);
-        phase = Phase.IDLE;
+        phaseTicks = standClearTicks();
+        phase = phaseTicks > 0 ? Phase.STAND_CLEAR : Phase.IDLE;
         recordUse();
         if (!done.isEmpty()) onUsed(done);
     }

@@ -117,8 +117,8 @@ class PotionPolicyTest {
     void throwsWithCareFromEight() {
         assertFalse(PotionPolicy.throwsWithCare(tier(7)));
         assertTrue(PotionPolicy.throwsWithCare(tier(8)));
-        assertTrue(PotionPolicy.wouldCatchSelf(4.9));
-        assertFalse(PotionPolicy.wouldCatchSelf(5.0));
+        assertTrue(PotionPolicy.wouldCatchSelf(5.9));
+        assertFalse(PotionPolicy.wouldCatchSelf(6.0));
     }
 
     @Test
@@ -142,9 +142,29 @@ class PotionPolicyTest {
         assertTrue(landing(new Vec3(8, -1.5, 0), new Vec3(-5, 0, 0)) > 4, "a lurch doesn't throw the aim far off");
     }
 
+    @Test
+    void aCarefulThrowNeverLandsOnTheThrower() {
+        Vec3 charging = new Vec3(-0.4, 0, 0);
+        assertTrue(landing(new Vec3(6, -1.5, 0), charging, false) < 4, "a careless throw does");
+        for (double distance = 4; distance <= 10; distance += 0.5) {
+            double landing = landing(new Vec3(distance, -1.5, 0), charging, true);
+            assertTrue(landing > 4, distance + " blocks: landed at " + landing);
+        }
+    }
+
+    @Test
+    void aCarefulMobWaitsForThePotionToLand() {
+        assertTrue(PotionPolicy.landsWithin(9) >= 13 && PotionPolicy.landsWithin(9) <= 15);
+        assertTrue(PotionPolicy.landsWithin(4) < PotionPolicy.landsWithin(9));
+    }
+
     /** Fly the potion as the game does, and say how far out it comes down to the target's height. */
     private static double landing(Vec3 toFoe, Vec3 step) {
-        Vec3 velocity = PotionPolicy.throwVelocity(toFoe, step);
+        return landing(toFoe, step, false);
+    }
+
+    private static double landing(Vec3 toFoe, Vec3 step, boolean careful) {
+        Vec3 velocity = PotionPolicy.throwVelocity(toFoe, step, careful);
         Vec3 at = Vec3.ZERO;
         for (int tick = 0; tick < 100 && (at.y > toFoe.y || velocity.y > 0); tick++) {
             at = at.add(velocity);

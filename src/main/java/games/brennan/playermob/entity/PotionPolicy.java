@@ -55,8 +55,10 @@ public final class PotionPolicy {
 
     /** Farthest (blocks) a potion is thrown. A witch throws as far. */
     public static final double THROW_RANGE = 10.0;
-    /** A splash reaches 4 blocks; closer than this a careful mob would catch itself in it. */
-    static final double SELF_SAFE_DISTANCE = 5.0;
+    /** A splash reaches 4 blocks, and the foe closes in while the arm goes back; nearer than this is too near. */
+    static final double SELF_SAFE_DISTANCE = 6.0;
+    /** A careful mob never aims at a spot nearer to itself than this. */
+    static final double SAFE_LANDING = 4.75;
     /** How fast (blocks a tick) a thrown potion covers the ground; a witch's throw. */
     static final double THROW_SPEED = 0.75;
     /** What a thrown potion falls each tick, and the share of its speed it keeps. */
@@ -126,17 +128,32 @@ public final class PotionPolicy {
      *
      * @param toFoe   from the thrower's hand to the point to hit
      * @param foeStep how far the foe moved in the last tick
+     * @param careful whether to keep the splash off the thrower: never lead a charging foe to its own feet
      */
-    public static Vec3 throwVelocity(Vec3 toFoe, Vec3 foeStep) {
+    public static Vec3 throwVelocity(Vec3 toFoe, Vec3 foeStep, boolean careful) {
         double flight = flightTicks(toFoe.horizontalDistance());
         Vec3 lead = new Vec3(foeStep.x, 0, foeStep.z).scale(flight);
         if (lead.length() > MAX_LEAD) lead = lead.normalize().scale(MAX_LEAD);
         Vec3 aim = toFoe.add(lead);
+        if (careful && aim.horizontalDistance() < SAFE_LANDING) aim = keptClear(toFoe);
         double distance = aim.horizontalDistance();
         double ticks = Math.max(1, flightTicks(distance));
         double up = (aim.y + POTION_GRAVITY * ticks * (ticks - 1) / 2) / ticks;
         double level = distance < 1.0E-6 ? 0 : THROW_SPEED / distance;
         return new Vec3(aim.x * level, up, aim.z * level);
+    }
+
+    /** The spot toward the foe, pushed out to {@link #SAFE_LANDING} if it is nearer than that. */
+    private static Vec3 keptClear(Vec3 toFoe) {
+        double distance = toFoe.horizontalDistance();
+        if (distance < 1.0E-6) return toFoe;
+        double out = SAFE_LANDING / distance;
+        return new Vec3(toFoe.x * out, toFoe.y, toFoe.z * out);
+    }
+
+    /** Ticks until a potion thrown at something this far (blocks) away has landed. */
+    public static int landsWithin(double distance) {
+        return (int) Math.ceil(flightTicks(distance)) + 1;
     }
 
     /** Ticks a potion takes to cover {@code distance}, slowing down as it goes. */
