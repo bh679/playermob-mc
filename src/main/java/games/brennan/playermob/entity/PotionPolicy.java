@@ -151,6 +151,11 @@ public final class PotionPolicy {
         return new Vec3(toFoe.x * out, toFoe.y, toFoe.z * out);
     }
 
+    /** How fast a potion flying at {@code velocity} goes the next tick. */
+    public static Vec3 slowed(Vec3 velocity) {
+        return velocity.scale(POTION_DRAG).subtract(0, POTION_GRAVITY, 0);
+    }
+
     /** Ticks until a potion thrown at something this far (blocks) away has landed. */
     public static int landsWithin(double distance) {
         return (int) Math.ceil(flightTicks(distance)) + 1;

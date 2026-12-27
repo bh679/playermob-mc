@@ -168,7 +168,7 @@ class PotionPolicyTest {
         Vec3 at = Vec3.ZERO;
         for (int tick = 0; tick < 100 && (at.y > toFoe.y || velocity.y > 0); tick++) {
             at = at.add(velocity);
-            velocity = velocity.scale(PotionPolicy.POTION_DRAG).subtract(0, PotionPolicy.POTION_GRAVITY, 0);
+            velocity = PotionPolicy.slowed(velocity);
         }
         return at.x;
     }
