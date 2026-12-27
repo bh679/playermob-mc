@@ -35,11 +35,13 @@ public final class SkepticalWatchGoal extends Goal implements DescribableGoal {
     private LivingEntity watched;
     private int stareTicksLeft;
     private int cooldownTicks;
+    private final FallenOffCheck fallenOff;
 
     public SkepticalWatchGoal(PlayerMobEntity mob, double watchRange, double closeRange) {
         this.mob = mob;
         this.watchRange = watchRange;
         this.closeRange = closeRange;
+        this.fallenOff = new FallenOffCheck(() -> mob.tickCount, () -> TrainRecoveryGoal.fallenFrom(mob) != null);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -67,6 +69,7 @@ public final class SkepticalWatchGoal extends Goal implements DescribableGoal {
         if (mob.getTarget() != null) return false; // fighting takes over
         LivingEntity candidate = mob.nearestWhereReaction(Reaction.WATCH, watchRange);
         if (candidate == null) return false;
+        if (fallenOff.mustReboard()) return false; // just fell off the train: get back aboard first
         this.watched = candidate;
         return true;
     }
@@ -76,6 +79,7 @@ public final class SkepticalWatchGoal extends Goal implements DescribableGoal {
         return watched != null
             && watched.isAlive()
             && mob.getTarget() == null
+            && !fallenOff.mustReboard()
             && mob.reactionToward(watched) == Reaction.WATCH
             && mob.distanceTo(watched) <= watchRange + 4.0
             && (stareTicksLeft > 0 || mob.distanceTo(watched) <= closeRange);
