@@ -22,6 +22,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Throw a splash or lingering potion that hurts the foe: harmful ones, or healing at the undead. The flow is
@@ -41,6 +42,8 @@ public final class HarmfulPotionGoal extends PotionGoal {
 
     /** Room (blocks) a potion needs either side to pass a creature, with as much again for a wobbly throw. */
     private static final double POTION_RADIUS = 0.6;
+    /** Room (blocks) a careful throw keeps to walls and door frames. */
+    private static final double BLOCK_MARGIN = 0.15;
 
     /** How long the mob stays out of the splash it has just thrown. */
     private int standClearTicks;
@@ -103,20 +106,24 @@ public final class HarmfulPotionGoal extends PotionGoal {
     private Vec3 clearThrow(LivingEntity foe) {
         Vec3 toFoe = foe.position().subtract(throwFrom());
         double distance = toFoe.horizontalDistance();
-        double closing = step(mob).subtract(step(foe)).dot(toFoe.multiply(1, 0, 1).normalize());
+        double closing = mob.lastStep().subtract(step(foe)).dot(toFoe.multiply(1, 0, 1).normalize());
         for (double speed : PotionPolicy.THROW_SPEEDS) {
             if (PotionPolicy.burstsTooNear(distance, closing, speed)) continue;
-            Vec3 velocity = PotionPolicy.throwVelocity(toFoe, step(foe), step(mob), true, speed);
+            Vec3 velocity = PotionPolicy.throwVelocity(toFoe, step(foe), mob.lastStep(), true, speed);
             if (hasClearWay(velocity, PotionPolicy.landsWithin(distance, speed), foe)) return velocity;
         }
         return null;
     }
 
-    /** Whether nothing on the potion's way to the foe, block or creature, would break it early. */
+    /**
+     * Whether nothing on the potion's way to the foe, block or creature, would break it early. On a train
+     * the doorway moves along with the mob while the potion flies, so the way is followed as seen from there.
+     */
     private boolean hasClearWay(Vec3 velocity, int ticks, LivingEntity foe) {
         Vec3 at = throwFrom();
+        Vec3 floor = mob.lastStep().multiply(1, 0, 1);
         for (int tick = 0; tick < ticks; tick++) {
-            Vec3 next = at.add(velocity);
+            Vec3 next = at.add(velocity).subtract(floor);
             if (next.y <= foe.getY() + LANDED_HEIGHT) return true;
             if (blocked(at, next, foe)) return false;
             at = next;
@@ -128,8 +135,15 @@ public final class HarmfulPotionGoal extends PotionGoal {
     private boolean blocked(Vec3 from, Vec3 to, LivingEntity foe) {
         AABB way = new AABB(from, to).inflate(POTION_RADIUS);
         return !mob.level().getEntitiesOfClass(LivingEntity.class, way, e -> e != mob && e != foe && e.isPickable()).isEmpty()
-            || mob.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob))
-            .getType() != HitResult.Type.MISS;
+            || hitsBlock(from, to);
+    }
+
+    /** Also just above and to either side, for a throw that would only scrape past a door frame. */
+    private boolean hitsBlock(Vec3 from, Vec3 to) {
+        Vec3 side = to.subtract(from).multiply(1, 0, 1).normalize().yRot((float) Math.PI / 2).scale(BLOCK_MARGIN);
+        return Stream.of(Vec3.ZERO, new Vec3(0, BLOCK_MARGIN, 0), side, side.reverse())
+            .map(off -> new ClipContext(from.add(off), to.add(off), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob))
+            .anyMatch(way -> mob.level().clip(way).getType() != HitResult.Type.MISS);
     }
 
     private Vec3 throwFrom() {
@@ -202,7 +216,7 @@ public final class HarmfulPotionGoal extends PotionGoal {
         boolean careful = throwsWithCare(item);
         Vec3 velocity = careful ? clearThrow(foe) : null;
         if (velocity == null) {
-            velocity = PotionPolicy.throwVelocity(toFoe, step(foe), step(mob), false, PotionPolicy.THROW_SPEED);
+            velocity = PotionPolicy.throwVelocity(toFoe, step(foe), mob.lastStep(), false, PotionPolicy.THROW_SPEED);
         }
         standClearTicks = careful ? PotionPolicy.landsWithin(toFoe.horizontalDistance(), velocity.horizontalDistance()) : 0;
         float aimError = PotionPolicy.aimError(mob.reactionSpeed(reactionChannel()));

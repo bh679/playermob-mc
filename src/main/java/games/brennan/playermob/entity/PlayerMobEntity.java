@@ -1218,6 +1218,9 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      */
     @Override
     public void tick() {
+        Vec3 here = position();
+        lastStep = tickStart == null ? Vec3.ZERO : here.subtract(tickStart);
+        tickStart = here;
         super.tick();
         // The arm-swing animation progress (swingTime → attackAnim) wasn't advancing for this
         // entity — it froze at the start of a swing, so punch/attack swings never animated. Advance
@@ -1234,6 +1237,19 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
                 refreshCarriedGear();
             }
         }
+    }
+
+    /** Longer than this in one tick (blocks) is a teleport, not a step. */
+    private static final double LONGEST_STEP = 1.0;
+    private Vec3 tickStart;
+    private Vec3 lastStep = Vec3.ZERO;
+
+    /**
+     * How far the mob moved over the last tick, a train carrying it included. While it thinks, its own
+     * {@code xo} has already been reset to where it is now, and its velocity leaves the train out.
+     */
+    public Vec3 lastStep() {
+        return lastStep.length() > LONGEST_STEP ? Vec3.ZERO : lastStep;
     }
 
     // ---- Totem in the offhand --------------------------------------------
