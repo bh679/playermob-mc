@@ -81,6 +81,12 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
 
     /** How far to look for a carriage to re-board. A fall keeps the mob near its train. */
     private static final double SCAN_RADIUS = 28.0;
+    /**
+     * Lowest feet height above the carriage box floor that counts as standing on the deck when the
+     * mob's centre is past a group's end. The deck surface is 1.0 above that floor; the rails are
+     * about 1.0 below it, and a block laid on the track bed tops out level with it.
+     */
+    private static final double LIP_MIN_DECK_HEIGHT = 0.5;
     /** Once the nearest carriage is farther than this (it outran us), give up. */
     private static final double ABANDON_DISTANCE = 24.0;
     /**
@@ -557,13 +563,6 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             cooldown--;
             return false;
         }
-        if (!(mob.level() instanceof ServerLevel)) return false;
-        // Cheap gate first: only a mob that was recently ON a train is "recovering"
-        // (and this is always false without a train mod), so it short-circuits the
-        // carriage scan below for every other mob.
-        if (mob.ticksSinceOnTrain() > PlayerMobEntity.RECOVERY_WINDOW_TICKS) return false;
-        // World mutation gate (placement + gather); matches the raid/harvest goals.
-        if (!mobGriefingOn()) return false;
         // Don't start mid-air / mid-fall; wait until we have footing on something — or until we're
         // afloat, which is the OTHER stable state. A swimming mob is never onGround(), so the bare
         // ground check meant a mob that fell in the drink never started recovering AT ALL: it bobbed
@@ -572,16 +571,40 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // anywhere. isInWater() is water-tag-only, so lava never qualifies (and FireBucketGoal @0
         // preempts us there anyway).
         if (!mob.onGround() && !mob.isInWater()) return false;
+        TrainEnvironment.ReboardTarget t = fallenFrom(mob);
+        if (t == null) return false;
+        this.target = t;
+        return true;
+    }
+
+    /**
+     * The carriage {@code mob} has just fallen off and should climb back onto, or {@code null} if it
+     * has nothing to recover from (aboard, never on a train, off it too long, too far away, or not
+     * allowed to change blocks). Shared with the social goals, which stand down for it: they run at
+     * the same priority as recovery, so it can't interrupt them. See {@link FallenOffCheck}.
+     */
+    static TrainEnvironment.ReboardTarget fallenFrom(PlayerMobEntity mob) {
+        if (!(mob.level() instanceof ServerLevel)) return null;
+        // Cheap gates first: false for every mob that wasn't just on a train (so always, without a
+        // train mod), which short-circuits the carriage scan below.
+        if (!mayRecover(mob.ticksSinceOnTrain(), GameRuleCompat.mobGriefing(mob.level()))) return null;
         TrainEnvironment.ReboardTarget t = TrainConfinement.nearestCarriage(mob, SCAN_RADIUS);
-        if (t == null) {
-            return false;
-        }
         // Already genuinely on the deck → nothing to recover. Uses the actual footprint, not
         // the loose ride margin, so a mob that fell off and is *beside* the carriage (which
         // the margin counts as "on") still recovers.
-        if (isAboard(t.worldBox())) return false;
-        this.target = t;
-        return true;
+        if (t == null || isAboard(t.worldBox(), mob.getX(), mob.getY(), mob.getZ(), mob.getBbWidth() / 2.0)) {
+            return null;
+        }
+        return t;
+    }
+
+    /**
+     * Whether a mob last on a train {@code ticksSinceOnTrain} ago may start recovering at all: only one
+     * that was on it recently, and only if mobs may change blocks (recovery places and gathers them;
+     * matches the raid/harvest goals). Pure.
+     */
+    static boolean mayRecover(int ticksSinceOnTrain, boolean mobsMayChangeBlocks) {
+        return ticksSinceOnTrain <= PlayerMobEntity.RECOVERY_WINDOW_TICKS && mobsMayChangeBlocks;
     }
 
     @Override
@@ -2454,18 +2477,39 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         return Math.sqrt(dx * dx + dz * dz);
     }
 
+    /** {@link #isAboard(AABB, double, double, double, double)} for this mob, where it stands now. */
+    private boolean isAboard(AABB box) {
+        return isAboard(box, mob.getX(), mob.getY(), mob.getZ(), mob.getBbWidth() / 2.0);
+    }
+
     /**
-     * True once the mob is genuinely standing on the carriage deck: inside the carriage's
-     * actual horizontal footprint, at/above floor level. This is recovery's success test —
+     * True once a mob at {@code (x, y, z)} is genuinely standing on the carriage deck: inside the
+     * carriage's actual horizontal footprint, at/above floor level. This is recovery's success test —
      * deliberately stricter than {@link TrainConfinement#isConfined}, which inflates the box
      * by a 1-block ride margin and so falsely reports a mob towering up <em>beside</em> the
      * deck as "aboard" (which used to end recovery at track height, before it could finish
      * climbing and drop in).
+     *
+     * <p>Also true on the <b>seam</b> between two carriage groups (see {@link #isOnDeckLip}): the
+     * centre is in neither group's box there, though the mob never left the train. Pure.</p>
      */
-    private boolean isAboard(AABB box) {
-        return mob.getX() >= box.minX && mob.getX() <= box.maxX
-            && mob.getZ() >= box.minZ && mob.getZ() <= box.maxZ
-            && mob.getY() >= box.minY - 0.5;
+    static boolean isAboard(AABB box, double x, double y, double z, double halfWidth) {
+        boolean withinSides = z >= box.minZ && z <= box.maxZ;
+        if (!withinSides) return false;
+        boolean overDeck = x >= box.minX && x <= box.maxX && y >= box.minY - 0.5;
+        return overDeck || isOnDeckLip(box, x, y, halfWidth);
+    }
+
+    /**
+     * True if the mob's centre is just past the group's front or back end but its feet still reach
+     * the deck. The seam between groups is narrower than a mob, so on it this holds for at least one
+     * of the two groups. Needs {@link #LIP_MIN_DECK_HEIGHT}, so a mob on the rails, or on a block
+     * placed in the seam, still recovers. Only the ends count, never the sides, where a mob builds up
+     * against the deck to climb back aboard.
+     */
+    private static boolean isOnDeckLip(AABB box, double x, double y, double halfWidth) {
+        double pastEnd = Math.max(box.minX - x, x - box.maxX);
+        return pastEnd < halfWidth && y >= box.minY + LIP_MIN_DECK_HEIGHT;
     }
 
     /**

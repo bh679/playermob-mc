@@ -66,11 +66,13 @@ public final class FriendlyGreetGoal extends Goal implements DescribableGoal {
     private int cooldownTicks;
     private ItemEntity fetchItem;
     private int fetchTicks;
+    private final FallenOffCheck fallenOff;
 
     public FriendlyGreetGoal(PlayerMobEntity mob, double range, double approachSpeed) {
         this.mob = mob;
         this.range = range;
         this.approachSpeed = approachSpeed;
+        this.fallenOff = new FallenOffCheck(() -> mob.tickCount, () -> TrainRecoveryGoal.fallenFrom(mob) != null);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -99,6 +101,7 @@ public final class FriendlyGreetGoal extends Goal implements DescribableGoal {
         if (mob.getTarget() != null) return false;
         LivingEntity candidate = mob.nearestWhereReaction(Reaction.GREET, range);
         if (candidate == null) return false;
+        if (fallenOff.mustReboard()) return false; // just fell off the train: get back aboard first
         // On a train, greet only someone on the same train: walking toward a player beside the
         // track took the mob straight off the side of the deck (live-train fall diagnostics).
         if (!TrainConfinement.allowsTarget(mob, candidate)) return false;
@@ -115,6 +118,7 @@ public final class FriendlyGreetGoal extends Goal implements DescribableGoal {
             && friend != null
             && friend.isAlive()
             && mob.getTarget() == null
+            && !fallenOff.mustReboard()
             && mob.reactionToward(friend) == Reaction.GREET
             && TrainConfinement.allowsTarget(mob, friend)
             && mob.distanceTo(friend) <= range + 6.0;
