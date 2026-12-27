@@ -1762,6 +1762,21 @@
       "released": true,
       "released_in": "v0.151.0",
       "released_at": "2026-12-27T05:40:55Z"
+    },
+    {
+      "id": "train-seam-freeze",
+      "version": "0.152.0",
+      "type": "fix",
+      "title": "Mobs no longer freeze between train carriages",
+      "summary": "On the Dungeon Train, player mobs could stop dead on the thin gap between two carriage groups, even in the middle of a fight. They now fight and walk straight across it.",
+      "highlights": [
+        "A mob that really falls off still tries to climb back on"
+      ],
+      "pr": 309,
+      "date": "2026-12-27",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
