@@ -77,4 +77,12 @@ class RecoveryAboardTest {
         assertFalse(aboard(BACK, 18.0, DECK_Y, -0.2), "and the other side");
         assertFalse(aboard(BACK, 37.2, DECK_Y, 7.2), "beside the seam");
     }
+
+    @Test
+    void onlyAMobRecentlyOnTheTrainMayRecover() {
+        assertTrue(TrainRecoveryGoal.mayRecover(0, true));
+        assertTrue(TrainRecoveryGoal.mayRecover(200, true), "the last tick of the window");
+        assertFalse(TrainRecoveryGoal.mayRecover(201, true), "too long ago");
+        assertFalse(TrainRecoveryGoal.mayRecover(0, false), "mobs may not change blocks");
+    }
 }

@@ -563,13 +563,6 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             cooldown--;
             return false;
         }
-        if (!(mob.level() instanceof ServerLevel)) return false;
-        // Cheap gate first: only a mob that was recently ON a train is "recovering"
-        // (and this is always false without a train mod), so it short-circuits the
-        // carriage scan below for every other mob.
-        if (mob.ticksSinceOnTrain() > PlayerMobEntity.RECOVERY_WINDOW_TICKS) return false;
-        // World mutation gate (placement + gather); matches the raid/harvest goals.
-        if (!mobGriefingOn()) return false;
         // Don't start mid-air / mid-fall; wait until we have footing on something — or until we're
         // afloat, which is the OTHER stable state. A swimming mob is never onGround(), so the bare
         // ground check meant a mob that fell in the drink never started recovering AT ALL: it bobbed
@@ -578,16 +571,40 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // anywhere. isInWater() is water-tag-only, so lava never qualifies (and FireBucketGoal @0
         // preempts us there anyway).
         if (!mob.onGround() && !mob.isInWater()) return false;
+        TrainEnvironment.ReboardTarget t = fallenFrom(mob);
+        if (t == null) return false;
+        this.target = t;
+        return true;
+    }
+
+    /**
+     * The carriage {@code mob} has just fallen off and should climb back onto, or {@code null} if it
+     * has nothing to recover from (aboard, never on a train, off it too long, too far away, or not
+     * allowed to change blocks). Shared with the social goals, which stand down for it: they run at
+     * the same priority as recovery, so it can't interrupt them. See {@link FallenOffCheck}.
+     */
+    static TrainEnvironment.ReboardTarget fallenFrom(PlayerMobEntity mob) {
+        if (!(mob.level() instanceof ServerLevel)) return null;
+        // Cheap gates first: false for every mob that wasn't just on a train (so always, without a
+        // train mod), which short-circuits the carriage scan below.
+        if (!mayRecover(mob.ticksSinceOnTrain(), GameRuleCompat.mobGriefing(mob.level()))) return null;
         TrainEnvironment.ReboardTarget t = TrainConfinement.nearestCarriage(mob, SCAN_RADIUS);
-        if (t == null) {
-            return false;
-        }
         // Already genuinely on the deck → nothing to recover. Uses the actual footprint, not
         // the loose ride margin, so a mob that fell off and is *beside* the carriage (which
         // the margin counts as "on") still recovers.
-        if (isAboard(t.worldBox())) return false;
-        this.target = t;
-        return true;
+        if (t == null || isAboard(t.worldBox(), mob.getX(), mob.getY(), mob.getZ(), mob.getBbWidth() / 2.0)) {
+            return null;
+        }
+        return t;
+    }
+
+    /**
+     * Whether a mob last on a train {@code ticksSinceOnTrain} ago may start recovering at all: only one
+     * that was on it recently, and only if mobs may change blocks (recovery places and gathers them;
+     * matches the raid/harvest goals). Pure.
+     */
+    static boolean mayRecover(int ticksSinceOnTrain, boolean mobsMayChangeBlocks) {
+        return ticksSinceOnTrain <= PlayerMobEntity.RECOVERY_WINDOW_TICKS && mobsMayChangeBlocks;
     }
 
     @Override
