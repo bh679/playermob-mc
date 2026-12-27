@@ -1,8 +1,10 @@
 package games.brennan.playermob.entity.goal;
 
 import games.brennan.playermob.entity.CombatConsumablePolicy;
+import games.brennan.playermob.entity.CombatConsumablePolicy.Moment;
 import games.brennan.playermob.entity.CombatConsumablePolicy.Space;
 import games.brennan.playermob.entity.CombatConsumablePolicy.Tier;
+import games.brennan.playermob.entity.FightConsumables;
 import games.brennan.playermob.entity.HeldConsumable;
 import games.brennan.playermob.entity.MeleeSpacing;
 import games.brennan.playermob.entity.PlayerMobEntity;
@@ -24,20 +26,23 @@ import java.util.UUID;
  * off if it is clever enough to, hold the item for as long as it takes, apply it, put the hand back as it
  * was, and rejoin the fight. When to do so is {@link CombatConsumablePolicy}, by reaction speed.
  *
- * <p>A subclass says what the item is. It must supply {@link #chooseSlot} (which backpack slot, if any,
- * against a foe of this strength), {@link #useTicks} and {@link #applyEffect}, and may change
- * {@link #enabled}, {@link #hand}, {@link #reactionChannel}, {@link #makesSpace}, {@link #opensWith},
- * {@link #neededMidFight}, and the {@link #onUseStart}, {@link #onUseTick} and {@link #onUsed} moments
+ * <p>A subclass says what the item is. It must supply {@link #chooseSlot} (which backpack slot, if any, for
+ * this {@link Moment}), {@link #useTicks} and {@link #applyEffect}, and may change {@link #enabled},
+ * {@link #hand}, {@link #reactionChannel}, {@link #makesSpace}, {@link #opensWith},
+ * {@link #neededMidFight}, {@link #situationArises}, {@link #strengthensSelf}, {@link #waitsForOpening},
+ * {@link #clearToUse}, and the {@link #onUseStart}, {@link #onUseTick} and {@link #onUsed} moments
  * (sound, particles, follow-up). {@link GoldenAppleGoal} is the smallest example.</p>
  *
- * <p>Register at priority 1: a running attack goal (2) only gives way to a strictly higher priority. Up to
- * the use itself the goal lets go when the fight does, and nothing is spent; from then on neither a hit
- * nor losing the target stops it.</p>
+ * <p>Register at priority 1: a running attack goal (2) only gives way to a strictly higher priority. Two of
+ * these goals never interrupt each other, so the one registered first gets the first say; what it used is
+ * shared through {@link FightConsumables}, so the next one doesn't answer the same need. Up to the use
+ * itself the goal lets go when the fight does, and nothing is spent; from then on neither a hit nor losing
+ * the target stops it.</p>
  */
 public abstract class CombatConsumableGoal extends Goal implements DescribableGoal {
 
-    /** With no target seen for this long (10 s) the fight is over, and the same foe is sized up afresh. */
-    private static final int FIGHT_OVER_TICKS = 200;
+    /** After calling off a use at the last moment, wait this long (10 s) before trying again. */
+    private static final int CALLED_OFF_TICKS = 200;
     private static final float LOOK_SPEED = 30.0F;
 
     private enum Phase { IDLE, PAUSE, MAKE_SPACE, USE }
@@ -47,9 +52,14 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
 
     /** Foes already sized up in this fight; each is only sized up once. */
     private final Set<UUID> sizedUp = new HashSet<>();
-    private int lastTargetTick;
+    /** Foes worth opening with the item, still waiting for a chance to; see {@link #waitsForOpening}. */
+    private final Set<UUID> waitingFor = new HashSet<>();
+    private int fight;
+    private int notBefore;
 
     private Phase phase = Phase.IDLE;
+    private Moment moment = Moment.OPENING;
+    /** The foe being fought, or null when there is none (only in a {@link Moment#SITUATION}). */
     private LivingEntity foe;
     private double foeStrength;
     private int phaseTicks;
@@ -63,17 +73,19 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
     // ---- What a subclass supplies ------------------------------------------
 
     /**
-     * Backpack slot of the item to use now, or -1 for none (nothing carried, or it would be wasted).
+     * Backpack slot of the item to use now, or -1 for none (nothing carried, or it would be wasted). Asked
+     * again just before the item is raised.
      *
+     * @param foe         the foe, or null when there is none (only in a {@link Moment#SITUATION})
      * @param foeStrength the foe's strength against the mob's, above 1 when the foe is stronger
      */
-    protected abstract int chooseSlot(double foeStrength);
+    protected abstract int chooseSlot(Moment moment, Tier tier, LivingEntity foe, double foeStrength);
 
-    /** How long the item is held before it takes effect. */
-    protected abstract int useTicks();
+    /** How long {@code item} is held before it takes effect. */
+    protected abstract int useTicks(ItemStack item);
 
-    /** The item takes effect; it is still in hand. */
-    protected abstract void applyEffect(ItemStack item);
+    /** The item takes effect; it is still in hand. {@code foe} may be null, or dead by now. */
+    protected abstract void applyEffect(ItemStack item, LivingEntity foe);
 
     protected boolean enabled() {
         return true;
@@ -101,6 +113,26 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
         return CombatConsumablePolicy.topsUpMidFight(tier, mob.getHealth(), mob.getMaxHealth(), foe.getHealth());
     }
 
+    /** Whether something other than a foe's strength calls for one now. {@code foe} is null when there is none. */
+    protected boolean situationArises(Tier tier, LivingEntity foe) {
+        return false;
+    }
+
+    /** Whether opening with one makes the mob itself stronger, so that one such item per foe is enough. */
+    protected boolean strengthensSelf() {
+        return true;
+    }
+
+    /** Whether an opening with no usable item yet (a foe out of range) is kept for later in the fight. */
+    protected boolean waitsForOpening() {
+        return false;
+    }
+
+    /** The last word before the item in backpack {@code slot} is raised, once any space has been made. */
+    protected boolean clearToUse(int slot, Tier tier, LivingEntity foe) {
+        return true;
+    }
+
     /** The item has just been raised. */
     protected void onUseStart(ItemStack item) {
     }
@@ -126,23 +158,51 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
 
     @Override
     public boolean canUse() {
+        if (!enabled()) return false;
         LivingEntity target = mob.getTarget();
-        if (target == null || !target.isAlive() || !enabled()) return false;
-        if (mob.tickCount - lastTargetTick > FIGHT_OVER_TICKS) sizedUp.clear();
-        lastTargetTick = mob.tickCount;
+        if (target != null && !target.isAlive()) target = null;
+        if (target != null) trackFight();
         Tier tier = tier();
-        if (tier == Tier.NEVER || isPrey(target) || held().isActive()) return false;
+        if (tier == Tier.NEVER || held().isActive() || mob.tickCount < notBefore) return false;
 
-        double strength = mob.foeStrength(target);
-        boolean opening = CombatConsumablePolicy.sizesUpNow(tier,
-                CombatConsumablePolicy.inMeleeRange(MeleeSpacing.reach(mob, target)))
-            && sizedUp.add(target.getUUID())
-            && opensWith(tier, strength);
-        if (!opening && !neededMidFight(tier, target)) return false;
-        if (chooseSlot(strength) < 0) return false;
+        double strength = target == null ? 0 : mob.foeStrength(target);
+        Moment wanted = null;
+        if (target != null && !isPrey(target)) {
+            if (opens(tier, target, strength) && chooseSlot(Moment.OPENING, tier, target, strength) >= 0) {
+                wanted = Moment.OPENING;
+            } else if (!used().usedJustNow(mob.tickCount) && neededMidFight(tier, target)
+                    && chooseSlot(Moment.LOSING, tier, target, strength) >= 0) {
+                wanted = Moment.LOSING;
+            }
+        }
+        if (wanted == null && situationArises(tier, target)
+                && chooseSlot(Moment.SITUATION, tier, target, strength) >= 0) {
+            wanted = Moment.SITUATION;
+        }
+        if (wanted == null) return false;
+        moment = wanted;
         foe = target;
         foeStrength = strength;
         return true;
+    }
+
+    private void trackFight() {
+        int current = used().inFight(mob.tickCount);
+        if (current == fight) return;
+        fight = current;
+        sizedUp.clear();
+        waitingFor.clear();
+    }
+
+    private boolean opens(Tier tier, LivingEntity target, double strength) {
+        UUID id = target.getUUID();
+        if (strengthensSelf() && used().isPreparedFor(id)) return false;
+        boolean now = CombatConsumablePolicy.sizesUpNow(tier,
+                CombatConsumablePolicy.inMeleeRange(MeleeSpacing.reach(mob, target)))
+            && sizedUp.add(id)
+            && opensWith(tier, strength);
+        if (now && waitsForOpening()) waitingFor.add(id);
+        return now || waitingFor.contains(id);
     }
 
     @Override
@@ -151,7 +211,10 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
             case IDLE -> false;
             case PAUSE, MAKE_SPACE -> {
                 LivingEntity target = mob.getTarget();
-                yield target != null && target.isAlive();
+                boolean fighting = target != null && target.isAlive();
+                yield moment == Moment.SITUATION
+                    ? mob.isAlive() && situationArises(tier(), fighting ? target : null)
+                    : fighting;
             }
             case USE -> mob.isAlive();
         };
@@ -179,7 +242,7 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
     public void tick() {
         // Before the use, a foe that takes over the fight is the one to watch and back away from.
         if (phase != Phase.USE && mob.getTarget() != null) foe = mob.getTarget();
-        if (foe.isAlive()) mob.getLookControl().setLookAt(foe, LOOK_SPEED, LOOK_SPEED);
+        if (foe != null && foe.isAlive()) mob.getLookControl().setLookAt(foe, LOOK_SPEED, LOOK_SPEED);
         switch (phase) {
             case PAUSE -> tickPause();
             case MAKE_SPACE -> tickMakeSpace();
@@ -190,7 +253,8 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
 
     private void tickPause() {
         if (phaseTicks++ < CombatConsumablePolicy.pauseTicks(mob.reactionSpeed(reactionChannel()))) return;
-        if (makesSpace(tier())) {
+        // On fire or drowning there is no time to back off first.
+        if (moment != Moment.SITUATION && makesSpace(tier())) {
             phase = Phase.MAKE_SPACE;
             spaceMaker.begin(foe);
             tickMakeSpace();
@@ -207,8 +271,12 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
 
     private void beginUse() {
         phaseTicks = 0;
-        if (!held().begin(mob, chooseSlot(foeStrength), hand())) {
-            phase = Phase.IDLE; // the item went, or something else already gave its effects
+        Tier tier = tier();
+        int slot = chooseSlot(moment, tier, foe, foeStrength);
+        boolean clear = slot < 0 || clearToUse(slot, tier, foe);
+        if (!clear) notBefore = mob.tickCount + CALLED_OFF_TICKS;
+        if (!clear || !held().begin(mob, slot, hand())) {
+            phase = Phase.IDLE; // called off, or the item went, or something else already gave its effects
             return;
         }
         phase = Phase.USE;
@@ -222,11 +290,20 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
         }
         ItemStack item = held().item();
         onUseTick(item, ++phaseTicks);
-        if (phaseTicks < useTicks()) return;
-        applyEffect(item);
-        ItemStack used = held().finish(mob);
+        if (phaseTicks < useTicks(item)) return;
+        applyEffect(item, foe);
+        ItemStack done = held().finish(mob);
         phase = Phase.IDLE;
-        if (!used.isEmpty()) onUsed(used);
+        recordUse();
+        if (!done.isEmpty()) onUsed(done);
+    }
+
+    private void recordUse() {
+        if (moment == Moment.SITUATION) return;
+        used().used(mob.tickCount);
+        if (moment != Moment.OPENING) return;
+        waitingFor.remove(foe.getUUID());
+        if (strengthensSelf()) used().preparedFor(foe.getUUID());
     }
 
     @Override
@@ -243,6 +320,10 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
 
     private HeldConsumable held() {
         return mob.heldConsumable();
+    }
+
+    private FightConsumables used() {
+        return mob.fightConsumables();
     }
 
     /** An animal hunted for food, that isn't fighting back: no foe to prepare for. */

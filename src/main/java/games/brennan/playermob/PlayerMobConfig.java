@@ -53,6 +53,7 @@ public final class PlayerMobConfig {
     private static final String KEY_COMBAT_REACH = "combatReach";
     private static final String KEY_CREAKING_HUNT = "creakingHunt";
     private static final String KEY_GOLDEN_APPLE_COMBAT = "goldenAppleCombat";
+    private static final String KEY_POTION_COMBAT = "potionCombat";
     private static final String KEY_BREACH_SWAP_COMBAT = "breachSwapCombat";
     private static final String KEY_EXTINGUISH_WITH_BUCKET = "extinguishWithBucket";
     private static final String KEY_DOUSE_FIRES = "douseFires";
@@ -129,6 +130,8 @@ public final class PlayerMobConfig {
     public static final boolean DEFAULT_CREAKING_HUNT = true;
     /** A quick-witted PlayerMob eats golden apples in and before fights; on by default. */
     public static final boolean DEFAULT_GOLDEN_APPLE_COMBAT = true;
+    /** A PlayerMob uses the potions it carries in a fight, as cleverly as its reaction speed allows; on by default. */
+    public static final boolean DEFAULT_POTION_COMBAT = true;
     /** A top-skilled PlayerMob with a sword and a Breach mace breach swaps against armour; on by default. */
     public static final boolean DEFAULT_BREACH_SWAP_COMBAT = true;
     /** A PlayerMob on fire and holding a water bucket douses itself with it; on by default. */
@@ -269,6 +272,7 @@ public final class PlayerMobConfig {
     private static volatile boolean combatReach = DEFAULT_COMBAT_REACH;
     private static volatile boolean creakingHunt = DEFAULT_CREAKING_HUNT;
     private static volatile boolean goldenAppleCombat = DEFAULT_GOLDEN_APPLE_COMBAT;
+    private static volatile boolean potionCombat = DEFAULT_POTION_COMBAT;
     private static volatile boolean breachSwapCombat = DEFAULT_BREACH_SWAP_COMBAT;
     private static volatile boolean extinguishWithBucket = DEFAULT_EXTINGUISH_WITH_BUCKET;
     private static volatile boolean douseFires = DEFAULT_DOUSE_FIRES;
@@ -449,6 +453,14 @@ public final class PlayerMobConfig {
      */
     public static boolean goldenAppleCombat() {
         return goldenAppleCombat;
+    }
+
+    /**
+     * When true (default), a PlayerMob drinks and throws the potions it carries in and just before a fight,
+     * as cleverly as its reaction speed allows. See {@code HelpfulPotionGoal}, {@code HarmfulPotionGoal}.
+     */
+    public static boolean potionCombat() {
+        return potionCombat;
     }
 
     /**
@@ -769,6 +781,14 @@ public final class PlayerMobConfig {
     }
 
     /**
+     * Toggle potions in combat at runtime (from {@code /playermob potioncombat on|off}). A session
+     * override, not written back to the file, which stays the startup default.
+     */
+    public static void setPotionCombat(boolean enabled) {
+        potionCombat = enabled;
+    }
+
+    /**
      * Toggle breach swapping at runtime (from {@code /playermob breachswap on|off}). A session
      * override, not written back to the file, which stays the startup default.
      */
@@ -940,6 +960,7 @@ public final class PlayerMobConfig {
             combatReach = v.combatReach();
             creakingHunt = v.creakingHunt();
             goldenAppleCombat = v.goldenAppleCombat();
+            potionCombat = v.potionCombat();
             breachSwapCombat = v.breachSwapCombat();
             extinguishWithBucket = v.extinguishWithBucket();
             douseFires = v.douseFires();
@@ -997,7 +1018,8 @@ public final class PlayerMobConfig {
                   boolean requireArrows, boolean seekArrowsWhenEmpty,
                   float rangedEngageDistance, float meleeEngageDistance, boolean tntCombat,
                   boolean endCrystalCombat, boolean flintAndSteelCombat, boolean combatReach,
-                  boolean creakingHunt, boolean goldenAppleCombat, boolean breachSwapCombat,
+                  boolean creakingHunt, boolean goldenAppleCombat, boolean potionCombat,
+                  boolean breachSwapCombat,
                   boolean extinguishWithBucket, boolean douseFires, boolean huntForFood,
                   boolean activityAnimations, boolean carriedGear, boolean objectiveLabels,
                   int idleInventorySeconds,
@@ -1031,6 +1053,7 @@ public final class PlayerMobConfig {
             parseBool(props.getProperty(KEY_COMBAT_REACH), DEFAULT_COMBAT_REACH),
             parseBool(props.getProperty(KEY_CREAKING_HUNT), DEFAULT_CREAKING_HUNT),
             parseBool(props.getProperty(KEY_GOLDEN_APPLE_COMBAT), DEFAULT_GOLDEN_APPLE_COMBAT),
+            parseBool(props.getProperty(KEY_POTION_COMBAT), DEFAULT_POTION_COMBAT),
             parseBool(props.getProperty(KEY_BREACH_SWAP_COMBAT), DEFAULT_BREACH_SWAP_COMBAT),
             parseBool(props.getProperty(KEY_EXTINGUISH_WITH_BUCKET), DEFAULT_EXTINGUISH_WITH_BUCKET),
             parseBool(props.getProperty(KEY_DOUSE_FIRES), DEFAULT_DOUSE_FIRES),
@@ -1226,6 +1249,11 @@ public final class PlayerMobConfig {
             .append("#   stronger foe; 6-7 also before an even match and when losing; quick (8-10) eat as soon as\n")
             .append("#   they see the foe and back off to make space first. Enchanted ones are kept for stronger\n")
             .append("#   foes. Toggle live with /playermob goldenapplecombat on|off (session override). Default true.\n")
+            .append("# potionCombat: when true, a PlayerMob uses the potions it carries in a fight, as cleverly as its\n")
+            .append("#   reaction speed allows: slow (0-3) never; 4-5 drink healing when losing to a stronger foe; 6-7\n")
+            .append("#   also drink buffs before an even match and throw harmful potions; quick (8-10) do it as soon as\n")
+            .append("#   they see the foe, back off first, and spare bystanders. Nobody splashes someone they like.\n")
+            .append("#   Toggle live with /playermob potioncombat on|off (session override). Default true.\n")
             .append("# breachSwapCombat: when true, a PlayerMob with Melee and Items reaction speeds of 10 that\n")
             .append("#   carries a sword and a mace with Breach flicks to the mace as it hits an armoured foe, then\n")
             .append("#   back to the sword, whenever that hits harder. Needs a Minecraft version with maces.\n")
@@ -1342,6 +1370,7 @@ public final class PlayerMobConfig {
             .append(KEY_COMBAT_REACH).append("=").append(DEFAULT_COMBAT_REACH).append("\n")
             .append(KEY_CREAKING_HUNT).append("=").append(DEFAULT_CREAKING_HUNT).append("\n")
             .append(KEY_GOLDEN_APPLE_COMBAT).append("=").append(DEFAULT_GOLDEN_APPLE_COMBAT).append("\n")
+            .append(KEY_POTION_COMBAT).append("=").append(DEFAULT_POTION_COMBAT).append("\n")
             .append(KEY_BREACH_SWAP_COMBAT).append("=").append(DEFAULT_BREACH_SWAP_COMBAT).append("\n")
             .append(KEY_EXTINGUISH_WITH_BUCKET).append("=").append(DEFAULT_EXTINGUISH_WITH_BUCKET).append("\n")
             .append(KEY_DOUSE_FIRES).append("=").append(DEFAULT_DOUSE_FIRES).append("\n")

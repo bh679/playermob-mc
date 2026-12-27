@@ -140,6 +140,12 @@ class PlayerMobConfigTest {
     }
 
     @Test
+    void potionCombatDefaultsOnAndParses() {
+        assertTrue(PlayerMobConfig.parse(new Properties()).potionCombat());
+        assertFalse(PlayerMobConfig.parse(props("potionCombat", "false")).potionCombat());
+    }
+
+    @Test
     void validValuesParsed() {
         var v = PlayerMobConfig.parse(props("echoFriendChance", "0.4", "debugSpawnLog", "true"));
         assertEquals(0.4F, v.echoFriendChance(), 1e-6);
