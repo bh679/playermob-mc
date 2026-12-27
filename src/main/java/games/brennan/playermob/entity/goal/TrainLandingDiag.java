@@ -19,7 +19,7 @@ import java.util.WeakHashMap;
  *
  * <ul>
  *   <li>{@code [LandDiag] CROSS}: a crossing. {@code via} is {@code leap} or {@code walk}.</li>
- *   <li>{@code [LandDiag] ROUTE}: a new route: each step in world space, and as stored.</li>
+ *   <li>{@code [LandDiag] ROUTE}: any new route while aboard: each step in world space, and as stored.</li>
  *   <li>{@code [LandDiag] T}: position and speed every other tick.</li>
  *   <li>{@code [LandDiag] LEFT}: the first tick the mob is off the deck, with where and why.</li>
  *   <li>{@code [LandDiag] DONE}: whether it is aboard when the 5 s are up.</li>
@@ -39,13 +39,14 @@ public final class TrainLandingDiag {
     private static final Map<PlayerMobEntity, Window> WINDOWS = new WeakHashMap<>();
     private static final Map<PlayerMobEntity, Integer> LAST_GROUP = new WeakHashMap<>();
 
+    private static final Map<PlayerMobEntity, Path> LAST_ROUTE = new WeakHashMap<>();
+
     private TrainLandingDiag() {}
 
     private static final class Window {
         final double deckY;
         int ticks;
         boolean left;
-        Path route;
 
         Window(double deckY) {
             this.deckY = deckY;
@@ -59,6 +60,7 @@ public final class TrainLandingDiag {
         }
         noticeCrossing(mob);
         Window w = WINDOWS.get(mob);
+        noticeRoute(mob, w == null ? -1 : w.ticks, goals);
         if (w != null) {
             follow(mob, w, goals);
         }
@@ -79,14 +81,21 @@ public final class TrainLandingDiag {
         WINDOWS.put(mob, new Window(mob.getY()));
     }
 
+    /** Logs each new route of a mob aboard; {@code t} is ticks since its last crossing, or -1. */
+    private static void noticeRoute(PlayerMobEntity mob, int t, String goals) {
+        Path route = mob.getNavigation().getPath();
+        if (route == null || route == LAST_ROUTE.get(mob) || !TrainConfinement.isConfined(mob)) {
+            return;
+        }
+        LAST_ROUTE.put(mob, route);
+        GroupBox under = TrainConfinement.groupBoxUnder(mob);
+        LOGGER.info("[LandDiag] ROUTE mob={} t={} goals={} reach={} next={} y={} z={} steps={}", mob.getId(), t, goals,
+            route.canReach(), route.getNextNodeIndex(), f(mob.getY()),
+            under == null ? "na" : f(under.minZ()) + ".." + f(under.maxZ()), steps(route));
+    }
+
     private static void follow(PlayerMobEntity mob, Window w, String goals) {
         w.ticks++;
-        Path route = mob.getNavigation().getPath();
-        if (route != null && route != w.route) {
-            LOGGER.info("[LandDiag] ROUTE mob={} t={} goals={} reach={} next={} steps={}",
-                mob.getId(), w.ticks, goals, route.canReach(), route.getNextNodeIndex(), steps(route));
-        }
-        w.route = route;
         boolean aboard = TrainConfinement.isConfined(mob) && mob.getY() >= w.deckY - DROP_BLOCKS;
         if (w.ticks % TRACE_EVERY_TICKS == 0 || (!aboard && !w.left)) {
             LOGGER.info("[LandDiag] T mob={} t={} pos={} v={} ground={} hurt={} goals={}", mob.getId(), w.ticks,
@@ -95,7 +104,7 @@ public final class TrainLandingDiag {
         if (!aboard && !w.left) {
             w.left = true;
             LOGGER.info("[LandDiag] LEFT mob={} t={} pos={} goals={} hurt={} routing={}", mob.getId(), w.ticks,
-                f(mob.position()), goals, mob.hurtTime, route != null && !route.isDone());
+                f(mob.position()), goals, mob.hurtTime, !mob.getNavigation().isDone());
         }
         if (w.ticks >= WINDOW_TICKS) {
             LOGGER.info("[LandDiag] DONE mob={} aboard={} left={}", mob.getId(), aboard, w.left);
