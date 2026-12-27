@@ -1832,6 +1832,7 @@
       "title": "Player mobs climb ladders and stairs back to the train",
       "summary": "Player mobs that fall off a raised track now use a nearby ladder or staircase to get back up and climb aboard.",
       "highlights": [],
+      "pr": 313,
       "date": "2026-12-27",
       "released": false,
       "released_in": null,
