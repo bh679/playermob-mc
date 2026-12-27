@@ -1494,11 +1494,11 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * Walk up an existing route instead of building one. Two mechanically DIFFERENT ascents behind
      * one phase, because vanilla treats them nothing alike:
      *
-     * <p><b>Treads (DT's slab/stairs spiral) need no help at all.</b> {@code WalkNodeEvaluator} caps
+     * <p><b>Treads (DT's slab/stairs spiral) need little help.</b> {@code WalkNodeEvaluator} caps
      * a neighbour's vertical delta at 1 and jumps up to 1.125, so a half-block-per-tread spiral is
-     * ordinary walking to the pathfinder. All this phase does is point navigation at the top and stop
-     * BRIDGE from hijacking the mob into paving a redundant tower beside a perfectly good staircase —
-     * which is exactly what it used to do.</p>
+     * ordinary walking to the pathfinder, except where a tree has grown across it or a corner is
+     * built too low to pass. This phase points navigation at the top, clears the tree, and builds on
+     * from where the stairs stop being any use.</p>
      *
      * <p><b>Ladders are invisible to the pathfinder.</b> {@code WalkNodeEvaluator} never looks at
      * {@code BlockTags.CLIMBABLE}, {@code PathType} has no climbable value, and {@code getNeighbors}
@@ -1526,7 +1526,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             return;
         }
         if (climbRoute.ladder()) {
-            if (tickLadder(box)) return;
+            if (tickLadder(box) || climbRoute == null) return;   // holding at the top, or done with the ladder
         } else {
             // Finished only when the mob is BOTH high enough AND at the top of the flight: a spiral
             // passes that height while still most of a turn away from its landing.
