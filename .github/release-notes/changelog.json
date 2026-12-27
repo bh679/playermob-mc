@@ -1806,6 +1806,7 @@
         "The quickest back off first, aim well, and keep their friends out of the splash",
         "Turn it off with `/playermob potioncombat off`"
       ],
+      "pr": 311,
       "date": "2026-12-27",
       "released": false,
       "released_in": null,
