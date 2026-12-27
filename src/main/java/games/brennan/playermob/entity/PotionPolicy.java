@@ -60,7 +60,11 @@ public final class PotionPolicy {
     /** A careful mob never aims at a spot nearer to itself than this. */
     static final double SAFE_LANDING = 4.75;
     /** How fast (blocks a tick) a thrown potion covers the ground; a witch's throw. */
-    static final double THROW_SPEED = 0.75;
+    public static final double THROW_SPEED = 0.75;
+    /** A careful mob throws harder, up to a player's full throw or so, to get under a door frame. */
+    public static final List<Double> THROW_SPEEDS = List.of(THROW_SPEED, 1.0, 1.3);
+    /** How far (blocks) a splash reaches, with a little to spare. */
+    private static final double SPLASH_REACH = 4.25;
     /** What a thrown potion falls each tick, and the share of its speed it keeps. */
     static final double POTION_GRAVITY = 0.05;
     static final double POTION_DRAG = 0.99;
@@ -123,24 +127,36 @@ public final class PotionPolicy {
         return distanceToFoe < SELF_SAFE_DISTANCE;
     }
 
+    /** Whether a foe this far away, closing in this fast (blocks a tick), would meet the potion near the thrower. */
+    public static boolean burstsTooNear(double distance, double closing, double speed) {
+        return distance - Math.max(0, closing) * flightTicks(distance, speed) < SPLASH_REACH;
+    }
+
     /**
      * The launch velocity that lands a potion on a foe.
      *
-     * @param toFoe   from the thrower's hand to the point to hit
-     * @param foeStep how far the foe moved in the last tick
-     * @param careful whether to keep the splash off the thrower: never lead a charging foe to its own feet
+     * @param toFoe    from the thrower's hand to the point to hit
+     * @param foeStep  how far the foe moved in the last tick
+     * @param selfStep how far the thrower did, standing still on a train for one
+     * @param careful  whether to keep the splash off the thrower: never lead a charging foe to its own feet
+     * @param speed    blocks a tick over the ground; a harder throw flies flatter
      */
-    public static Vec3 throwVelocity(Vec3 toFoe, Vec3 foeStep, boolean careful) {
-        double flight = flightTicks(toFoe.horizontalDistance());
-        Vec3 lead = new Vec3(foeStep.x, 0, foeStep.z).scale(flight);
+    public static Vec3 throwVelocity(Vec3 toFoe, Vec3 foeStep, Vec3 selfStep, boolean careful, double speed) {
+        double flight = flightTicks(toFoe.horizontalDistance(), speed);
+        Vec3 lead = level(foeStep.subtract(selfStep)).scale(flight);
         if (lead.length() > MAX_LEAD) lead = lead.normalize().scale(MAX_LEAD);
-        Vec3 aim = toFoe.add(lead);
-        if (careful && aim.horizontalDistance() < SAFE_LANDING) aim = keptClear(toFoe);
+        Vec3 landing = toFoe.add(lead);
+        if (careful && landing.horizontalDistance() < SAFE_LANDING) landing = keptClear(toFoe);
+        Vec3 aim = landing.add(level(selfStep).scale(flight));
         double distance = aim.horizontalDistance();
-        double ticks = Math.max(1, flightTicks(distance));
+        double ticks = Math.max(1, flightTicks(distance, speed));
         double up = (aim.y + POTION_GRAVITY * ticks * (ticks - 1) / 2) / ticks;
-        double level = distance < 1.0E-6 ? 0 : THROW_SPEED / distance;
+        double level = distance < 1.0E-6 ? 0 : speed / distance;
         return new Vec3(aim.x * level, up, aim.z * level);
+    }
+
+    private static Vec3 level(Vec3 v) {
+        return new Vec3(v.x, 0, v.z);
     }
 
     /** The spot toward the foe, pushed out to {@link #SAFE_LANDING} if it is nearer than that. */
@@ -157,13 +173,13 @@ public final class PotionPolicy {
     }
 
     /** Ticks until a potion thrown at something this far (blocks) away has landed. */
-    public static int landsWithin(double distance) {
-        return (int) Math.ceil(flightTicks(distance)) + 1;
+    public static int landsWithin(double distance, double speed) {
+        return (int) Math.ceil(flightTicks(distance, speed)) + 1;
     }
 
     /** Ticks a potion takes to cover {@code distance}, slowing down as it goes. */
-    private static double flightTicks(double distance) {
-        return Math.log(1 - distance * (1 - POTION_DRAG) / THROW_SPEED) / Math.log(POTION_DRAG);
+    private static double flightTicks(double distance, double speed) {
+        return Math.log(1 - distance * (1 - POTION_DRAG) / speed) / Math.log(POTION_DRAG);
     }
 
     /** How far off the throw may go, as {@code Projectile.shoot}'s inaccuracy. */

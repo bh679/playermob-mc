@@ -134,6 +134,11 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
         return true;
     }
 
+    /** Whether the raised item is still worth using as it is about to take effect; if not, it goes back. */
+    protected boolean stillGood(ItemStack item, LivingEntity foe) {
+        return true;
+    }
+
     /** The item has just been raised. */
     protected void onUseStart(ItemStack item) {
     }
@@ -231,7 +236,7 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
         };
     }
 
-    /** Once the item is raised it gets used, whatever else comes up. */
+    /** Once the item is raised nothing else that comes up stops it. */
     @Override
     public boolean isInterruptable() {
         return phase != Phase.USE;
@@ -287,12 +292,17 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
         int slot = chooseSlot(moment, tier, foe, foeStrength);
         if (slot < 0 || !clearToUse(slot, tier, foe) || !held().begin(mob, slot, hand())) {
             // The item went, something else already gave its effects, or now is no good after all.
-            notBefore = mob.tickCount + CALLED_OFF_TICKS;
-            phase = Phase.IDLE;
+            callOff();
             return;
         }
         phase = Phase.USE;
         onUseStart(held().item());
+    }
+
+    /** Fight on, and try again later. An item already raised goes back to the backpack in {@link #stop}. */
+    private void callOff() {
+        notBefore = mob.tickCount + CALLED_OFF_TICKS;
+        phase = Phase.IDLE;
     }
 
     private void tickUse() {
@@ -303,6 +313,10 @@ public abstract class CombatConsumableGoal extends Goal implements DescribableGo
         ItemStack item = held().item();
         onUseTick(item, ++phaseTicks);
         if (phaseTicks < useTicks(item)) return;
+        if (!stillGood(item, foe)) {
+            callOff();
+            return;
+        }
         applyEffect(item, foe);
         ItemStack done = held().finish(mob);
         phaseTicks = standClearTicks();

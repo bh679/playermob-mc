@@ -73,7 +73,7 @@ public final class HarmfulPotionGoal extends PotionGoal {
         if (slot < 0 || mob.distanceTo(foe) > PotionPolicy.THROW_RANGE || !mob.hasLineOfSight(foe)) return -1;
         if (!hurtsTheLiving(slot)) return slot;
         if (wouldCatchFriend(tier, foe)) return -1;
-        return PotionPolicy.throwsWithCare(tier) && !hasClearThrow(foe) ? -1 : slot;
+        return PotionPolicy.throwsWithCare(tier) && clearThrow(foe) == null ? -1 : slot;
     }
 
     private int findSlot(Tier tier, LivingEntity foe) {
@@ -99,11 +99,23 @@ public final class HarmfulPotionGoal extends PotionGoal {
         return PotionPolicy.classify(effects) == Kind.HARMFUL;
     }
 
+    /** The gentlest throw with nothing in its way that breaks well clear of the mob, or null for none. */
+    private Vec3 clearThrow(LivingEntity foe) {
+        Vec3 toFoe = foe.position().subtract(throwFrom());
+        double distance = toFoe.horizontalDistance();
+        double closing = step(mob).subtract(step(foe)).dot(toFoe.multiply(1, 0, 1).normalize());
+        for (double speed : PotionPolicy.THROW_SPEEDS) {
+            if (PotionPolicy.burstsTooNear(distance, closing, speed)) continue;
+            Vec3 velocity = PotionPolicy.throwVelocity(toFoe, step(foe), step(mob), true, speed);
+            if (hasClearWay(velocity, PotionPolicy.landsWithin(distance, speed), foe)) return velocity;
+        }
+        return null;
+    }
+
     /** Whether nothing on the potion's way to the foe, block or creature, would break it early. */
-    private boolean hasClearThrow(LivingEntity foe) {
+    private boolean hasClearWay(Vec3 velocity, int ticks, LivingEntity foe) {
         Vec3 at = throwFrom();
-        Vec3 velocity = PotionPolicy.throwVelocity(foe.position().subtract(at), step(foe), true);
-        for (int tick = PotionPolicy.landsWithin(at.distanceTo(foe.position())); tick > 0; tick--) {
+        for (int tick = 0; tick < ticks; tick++) {
             Vec3 next = at.add(velocity);
             if (next.y <= foe.getY() + LANDED_HEIGHT) return true;
             if (blocked(at, next, foe)) return false;
@@ -124,8 +136,8 @@ public final class HarmfulPotionGoal extends PotionGoal {
         return mob.getEyePosition().subtract(0, HAND_BELOW_EYES, 0);
     }
 
-    private static Vec3 step(LivingEntity foe) {
-        return new Vec3(foe.getX() - foe.xo, 0, foe.getZ() - foe.zo);
+    private static Vec3 step(LivingEntity entity) {
+        return new Vec3(entity.getX() - entity.xo, 0, entity.getZ() - entity.zo);
     }
 
     private boolean holdsRangedWeapon() {
@@ -159,6 +171,21 @@ public final class HarmfulPotionGoal extends PotionGoal {
             && PotionPolicy.wouldCatchSelf(mob.distanceTo(foe)));
     }
 
+    /** In the moment the arm goes back a friend can step in, a door swing shut, or the foe get too near. */
+    @Override
+    protected boolean stillGood(ItemStack item, LivingEntity foe) {
+        if (!hurtsTheLiving(item)) return true;
+        return !wouldCatchFriend(tier(), foe) && !(throwsWithCare(item) && clearThrow(foe) == null);
+    }
+
+    private boolean throwsWithCare(ItemStack item) {
+        return PotionPolicy.throwsWithCare(tier()) && hurtsTheLiving(item);
+    }
+
+    private Tier tier() {
+        return CombatConsumablePolicy.tierFor(mob.reactionSpeed(reactionChannel()));
+    }
+
     @Override
     protected int useTicks(ItemStack item) {
         return THROW_TICKS;
@@ -172,11 +199,13 @@ public final class HarmfulPotionGoal extends PotionGoal {
     @Override
     protected void applyEffect(ItemStack item, LivingEntity foe) {
         Vec3 toFoe = foe.position().subtract(throwFrom());
-        int reaction = mob.reactionSpeed(reactionChannel());
-        boolean careful = PotionPolicy.throwsWithCare(CombatConsumablePolicy.tierFor(reaction)) && hurtsTheLiving(item);
-        Vec3 velocity = PotionPolicy.throwVelocity(toFoe, step(foe), careful);
-        float aimError = PotionPolicy.aimError(reaction);
-        standClearTicks = careful ? PotionPolicy.landsWithin(toFoe.horizontalDistance()) : 0;
+        boolean careful = throwsWithCare(item);
+        Vec3 velocity = careful ? clearThrow(foe) : null;
+        if (velocity == null) {
+            velocity = PotionPolicy.throwVelocity(toFoe, step(foe), step(mob), false, PotionPolicy.THROW_SPEED);
+        }
+        standClearTicks = careful ? PotionPolicy.landsWithin(toFoe.horizontalDistance(), velocity.horizontalDistance()) : 0;
+        float aimError = PotionPolicy.aimError(mob.reactionSpeed(reactionChannel()));
         throwPotion(item, velocity, (float) velocity.length(), aimError);
     }
 }

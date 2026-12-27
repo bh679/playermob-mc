@@ -153,9 +153,42 @@ class PotionPolicyTest {
     }
 
     @Test
+    void aHarderThrowFliesUnderADoorFrame() {
+        Vec3 toFoe = new Vec3(10, -1.5, 0);
+        double overDoor = peak(toFoe, PotionPolicy.THROW_SPEED);
+        assertTrue(overDoor > 0.5, "the gentle one hits the frame, rising " + overDoor);
+        assertTrue(peak(toFoe, 1.0) < 0.4, "the harder one doesn't, rising " + peak(toFoe, 1.0));
+    }
+
+    private static double peak(Vec3 toFoe, double speed) {
+        Vec3 velocity = PotionPolicy.throwVelocity(toFoe, Vec3.ZERO, Vec3.ZERO, true, speed);
+        double at = 0;
+        for (; velocity.y > 0; velocity = PotionPolicy.slowed(velocity)) at += velocity.y;
+        return at;
+    }
+
+    @Test
+    void aTrainCarryingBothChangesNothingBetweenThem() {
+        Vec3 train = new Vec3(0.1, 0, 0);
+        Vec3 toFoe = new Vec3(7, -1.5, 0);
+        Vec3 still = PotionPolicy.throwVelocity(toFoe, Vec3.ZERO, Vec3.ZERO, true, 1.0);
+        Vec3 moving = PotionPolicy.throwVelocity(toFoe, train, train, true, 1.0);
+        assertEquals(still.x, moving.x, 1.0E-9);
+        assertTrue(moving.y > still.y, "it has farther to fly over the ground");
+    }
+
+    @Test
+    void aFoeCloseByOrChargingMeetsThePotionTooNear() {
+        assertFalse(PotionPolicy.burstsTooNear(9, 0.25, 0.75));
+        assertTrue(PotionPolicy.burstsTooNear(6, 0.25, 0.75));
+        assertFalse(PotionPolicy.burstsTooNear(6, 0.25, 1.3), "a harder throw gets there first");
+        assertTrue(PotionPolicy.burstsTooNear(4, -0.25, 1.3), "backing away, but still too near");
+    }
+
+    @Test
     void aCarefulMobWaitsForThePotionToLand() {
-        assertTrue(PotionPolicy.landsWithin(9) >= 13 && PotionPolicy.landsWithin(9) <= 15);
-        assertTrue(PotionPolicy.landsWithin(4) < PotionPolicy.landsWithin(9));
+        assertTrue(PotionPolicy.landsWithin(9, PotionPolicy.THROW_SPEED) >= 13 && PotionPolicy.landsWithin(9, PotionPolicy.THROW_SPEED) <= 15);
+        assertTrue(PotionPolicy.landsWithin(4, PotionPolicy.THROW_SPEED) < PotionPolicy.landsWithin(9, PotionPolicy.THROW_SPEED));
     }
 
     /** Fly the potion as the game does, and say how far out it comes down to the target's height. */
@@ -164,7 +197,7 @@ class PotionPolicyTest {
     }
 
     private static double landing(Vec3 toFoe, Vec3 step, boolean careful) {
-        Vec3 velocity = PotionPolicy.throwVelocity(toFoe, step, careful);
+        Vec3 velocity = PotionPolicy.throwVelocity(toFoe, step, Vec3.ZERO, careful, PotionPolicy.THROW_SPEED);
         Vec3 at = Vec3.ZERO;
         for (int tick = 0; tick < 100 && (at.y > toFoe.y || velocity.y > 0); tick++) {
             at = at.add(velocity);
