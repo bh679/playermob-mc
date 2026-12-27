@@ -39,8 +39,8 @@ public final class HarmfulPotionGoal extends PotionGoal {
     /** This near (blocks) the foe's feet a potion has as good as landed. */
     private static final double LANDED_HEIGHT = 0.5;
 
-    /** Room (blocks) a potion needs either side, with a little to spare. */
-    private static final double POTION_RADIUS = 0.3;
+    /** Room (blocks) a potion needs either side to pass a creature, with as much again for a wobbly throw. */
+    private static final double POTION_RADIUS = 0.6;
 
     /** How long the mob stays out of the splash it has just thrown. */
     private int standClearTicks;
