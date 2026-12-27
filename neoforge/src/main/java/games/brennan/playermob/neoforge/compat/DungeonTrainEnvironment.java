@@ -36,6 +36,8 @@ import games.brennan.dungeontrain.train.Trains;
 import games.brennan.playermob.PlayerMobConfig;
 import games.brennan.playermob.compat.PositionMemo;
 import games.brennan.playermob.compat.TrainEnvironment;
+import games.brennan.playermob.entity.goal.BoardingLeap;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import games.brennan.playermob.entity.BlockSourcePolicy;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.DoorBlock;
@@ -210,8 +212,14 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         return new TrainEnvironment.ReboardTarget(worldBox, velocity);
     }
 
-    /** Horizontal blocks the mob can clear in one leap when boarding from atop its tower. */
-    private static final int BOARD_REACH = 4;
+    /** Columns to scan either side of the mob for a landing spot within {@link BoardingLeap#MAX_REACH}. */
+    private static final int BOARD_SCAN = Mth.ceil(BoardingLeap.MAX_REACH);
+    /** How much farther (blocks) a mob will leap to land away from the deck's open sides. */
+    private static final double EDGE_LANDING_COST = 1.5;
+    /** Floor needed (blocks) either side of a landing spot, along the train. */
+    private static final double LANDING_MARGIN = 0.5;
+    /** How finely the way in is checked: the corner of a frame is easy to step over. */
+    private static final double CORRIDOR_SAMPLES_PER_BLOCK = 4.0;
 
     /**
      * How far ABOVE {@code deckY} to look for a carriage's standable floor. {@code deckY} is
@@ -245,17 +253,18 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         double my = self.getY();
         double mz = self.getZ();
         int mobFootY = Mth.floor(my);
-        int deckY = Mth.floor(bb.minY());
+        int deckY = (int) Math.round(bb.minY()) - 1;   // rounded: minY wobbles around a whole block
         // From atop its tower the mob can drop into ANY carriage column it now sits above and
         // can reach in a leap: a flatbed / open-top section, a low or half wall, an opening
         // that clears its height, or an open group-end. Scan the interior columns within jump
         // reach and pick the nearest such landing spot whose approach corridor is also clear.
-        int loX = Math.max(Mth.floor(bb.minX()), Mth.floor(mx) - BOARD_REACH);
-        int hiX = Math.min(Mth.ceil(bb.maxX()) - 1, Mth.floor(mx) + BOARD_REACH);
-        int loZ = Mth.floor(bb.minZ());
-        int hiZ = Mth.ceil(bb.maxZ()) - 1;
+        int loX = Math.max(Mth.floor(bb.minX()), Mth.floor(mx) - BOARD_SCAN);
+        int hiX = Math.min(Mth.ceil(bb.maxX()) - 1, Mth.floor(mx) + BOARD_SCAN);
+        // Rounded: a face at -0.0000002 is column 0, not a phantom column -1 outside the train.
+        int loZ = (int) Math.round(bb.minZ());
+        int hiZ = (int) Math.round(bb.maxZ()) - 1;
         Vec3 best = null;
-        double bestDistSq = Double.MAX_VALUE;
+        double bestCost = Double.MAX_VALUE;
         int scanned = 0, rejReach = 0, rejNoFloor = 0, rejTooHigh = 0, rejMargin = 0, rejCorridor = 0;
         for (int xi = loX; xi <= hiX; xi++) {
             for (int zi = loZ; zi <= hiZ; zi++) {
@@ -265,7 +274,7 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
                 double hdz = wz - mz;
                 double horizSq = hdx * hdx + hdz * hdz;
                 scanned++;
-                if (horizSq > (double) BOARD_REACH * BOARD_REACH) {
+                if (horizSq > BoardingLeap.MAX_REACH * BoardingLeap.MAX_REACH) {
                     rejReach++;
                     continue;                               // out of jump reach
                 }
@@ -278,25 +287,27 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
                     rejTooHigh++;
                     continue;                               // landing is higher than the mob can hop up to
                 }
-                // Require a FLOOR a block either side along the travel axis. The carriage slides
-                // roughly a block while the mob is in the air, so a spot validated at the lip of a
-                // gap (carriage seam, open flatbed edge) is not where the mob actually comes down —
-                // it drops straight through. Only the floor matters here: running the full drop-in
-                // test on the neighbours also demanded clear headroom over them, which any adjacent
-                // wall fails, and rejected otherwise perfectly good landings.
-                if (!hasFloorNear(ship, level, wx - 1.0, wz, deckY)
-                        || !hasFloorNear(ship, level, wx + 1.0, wz, deckY)) {
+                // Require a FLOOR a little either side along the travel axis, so the mob doesn't come
+                // down on the lip of a gap (carriage seam, open flatbed edge) and drop through. The
+                // leap follows the train, so a small margin is enough; a whole block ruled out the end
+                // platforms, the only way into a closed carriage. Only the floor matters here: asking
+                // for headroom over the neighbours too would reject any landing beside a wall.
+                if (!hasFloorNear(ship, level, wx - LANDING_MARGIN, wz, deckY)
+                        || !hasFloorNear(ship, level, wx + LANDING_MARGIN, wz, deckY)) {
                     rejMargin++;
                     continue;
                 }
-                if (!corridorClear(ship, level, mx, mz, wx, wz, mobFootY)) {
+                if (!corridorClear(ship, level, mx, mz, wx, wz, mobFootY,
+                        footY > mobFootY ? 3 : 2, self.getBbWidth() / 2.0)) {
                     rejCorridor++;
                     continue;                               // a too-tall wall blocks the leap
                 }
                 double dy = footY - my;
-                double distSq = horizSq + dy * dy;
-                if (distSq < bestDistSq) {
-                    bestDistSq = distSq;
+                // The outermost columns are the deck's lip, where a landing mob slides straight off again.
+                boolean lip = zi == loZ || zi == hiZ;
+                double cost = Math.sqrt(horizSq + dy * dy) + (lip ? EDGE_LANDING_COST : 0.0);
+                if (cost < bestCost) {
+                    bestCost = cost;
                     best = new Vec3(wx, footY, wz);
                 }
             }
@@ -341,8 +352,8 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
                 break;
             }
         }
-        if (floorY == null) {
-            return null;                                    // nothing to land on
+        if (floorY == null || shipTall(ship, level, wx, floorY, wz)) {
+            return null;                                    // nothing to land on, or only a railing
         }
         int footY = floorY + 1;
         // Clear for the MOB'S OWN HEIGHT at the landing — enough that it can stand there. This
@@ -361,20 +372,43 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
     }
 
     /**
-     * The straight horizontal corridor from {@code (fromX,fromZ)} to {@code (toX,toZ)} is open
-     * at heights {@code y} and {@code y+1} — so the mob can move in at its tower height without
-     * bonking a wall/roof on the way to the landing column. Sampled in ~half-block steps.
+     * The straight horizontal corridor from {@code (fromX,fromZ)} to {@code (toX,toZ)} is open for
+     * {@code height} cells up from {@code y}, for all four corners of the mob — so it can move in at its
+     * tower height without catching a wall/roof on the way to the landing column. The corners matter on a
+     * slanted leap: the middle clears a door frame that the shoulder hits. It must also come in through
+     * this carriage's own side: past its end is the next carriage, whose walls are not in {@code ship}.
      */
-    private static boolean corridorClear(ManagedShip ship, ServerLevel level,
-                                         double fromX, double fromZ, double toX, double toZ, int y) {
+    private static boolean corridorClear(ManagedShip ship, ServerLevel level, double fromX, double fromZ,
+                                         double toX, double toZ, int y, int height, double halfWidth) {
         double dx = toX - fromX;
         double dz = toZ - fromZ;
-        int steps = Math.max(1, (int) Math.ceil(Math.sqrt(dx * dx + dz * dz) * 2.0));
+        AABBdc bb = ship.worldAABB();
+        int steps = Math.max(1, (int) Math.ceil(Math.sqrt(dx * dx + dz * dz) * CORRIDOR_SAMPLES_PER_BLOCK));
         for (int i = 1; i <= steps; i++) {
             double t = i / (double) steps;
             double cx = fromX + dx * t;
             double cz = fromZ + dz * t;
-            if (shipSolid(ship, level, cx, y, cz) || shipSolid(ship, level, cx, y + 1, cz)) {
+            boolean overTrain = cz + halfWidth > bb.minZ() && cz - halfWidth < bb.maxZ();
+            if (!overTrain) {
+                continue;
+            }
+            if (cx - halfWidth < bb.minX() || cx + halfWidth > bb.maxX()
+                    || !columnClear(ship, level, cx - halfWidth, cz - halfWidth, y, height)
+                    || !columnClear(ship, level, cx - halfWidth, cz + halfWidth, y, height)
+                    || !columnClear(ship, level, cx + halfWidth, cz - halfWidth, y, height)
+                    || !columnClear(ship, level, cx + halfWidth, cz + halfWidth, y, height)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** {@code height} open cells up from {@code y}, and one more over a railing, for the top of the jump. */
+    private static boolean columnClear(ManagedShip ship, ServerLevel level,
+                                       double wx, double wz, int y, int height) {
+        int needed = shipTall(ship, level, wx, y - 1, wz) ? height + 1 : height;
+        for (int up = 0; up < needed; up++) {
+            if (shipSolid(ship, level, wx, y + up, wz)) {
                 return false;
             }
         }
@@ -386,6 +420,14 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         Vector3d s = ship.worldToShip(new Vector3d(wx, wy, wz));
         BlockPos p = BlockPos.containing(s.x, s.y, s.z);
         return level.getBlockState(p).getCollisionShape(level, p).isEmpty();
+    }
+
+    /** True if the block at world cell {@code (wx,wy,wz)} stands taller than its cell: a fence or wall. */
+    private static boolean shipTall(ManagedShip ship, ServerLevel level, double wx, double wy, double wz) {
+        Vector3d s = ship.worldToShip(new Vector3d(wx, wy, wz));
+        BlockPos p = BlockPos.containing(s.x, s.y, s.z);
+        VoxelShape shape = level.getBlockState(p).getCollisionShape(level, p);
+        return !shape.isEmpty() && shape.max(Direction.Axis.Y) > 1.0;
     }
 
     /** True if the carriage has a standable (collidable) block at world cell {@code (wx,wy,wz)}. */
