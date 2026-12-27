@@ -1819,6 +1819,7 @@
       "title": "Player mobs get back on the train",
       "summary": "Player mobs that fall off the train are now much better at climbing back on.",
       "highlights": [],
+      "pr": 312,
       "date": "2026-12-27",
       "released": false,
       "released_in": null,
