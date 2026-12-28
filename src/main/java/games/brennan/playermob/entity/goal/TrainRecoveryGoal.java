@@ -1986,8 +1986,10 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             towerPlacements++;
             markProgress();
         }
+        // Aim above a single block left in the way, or the mob walks into it instead of hopping up.
+        double hop = isInTheWay(floor.above()) ? 1.0 : 0.0;
         mob.getMoveControl().setWantedPosition(
-                floor.getX() + 0.5, floor.getY() + 1.0, floor.getZ() + 0.5, moveSpeed);
+                floor.getX() + 0.5, floor.getY() + 1.0 + hop, floor.getZ() + 0.5, moveSpeed);
     }
 
     /**
