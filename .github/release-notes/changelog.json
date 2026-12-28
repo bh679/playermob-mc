@@ -1878,6 +1878,7 @@
       "title": "Fallen mobs keep going to stairs further away",
       "summary": "Player mobs that fell off a raised track often picked a staircase or ladder a little way ahead, then gave up on it straight away. They now keep going and climb it.",
       "highlights": [],
+      "pr": 317,
       "date": "2026-12-28",
       "released": false,
       "released_in": null,
