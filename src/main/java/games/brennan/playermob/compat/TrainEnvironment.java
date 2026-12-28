@@ -219,6 +219,15 @@ public interface TrainEnvironment {
     default Vec3 boardingSpot(Entity self, AABB carriageBox) { return null; }
 
     /**
+     * The middle of the deck straight across from where {@code self} stands on it, in world space, or
+     * {@code null} if there isn't floor and open space all the way there. {@code null} by default.
+     *
+     * @param self        a mob that has just landed on the carriage
+     * @param carriageBox the carriage's current world AABB (from {@link ReboardTarget#worldBox()})
+     */
+    default Vec3 deckMiddle(Entity self, AABB carriageBox) { return null; }
+
+    /**
      * A carriage group's current world box plus its room range, for train-motion diagnostics and
      * edge-relative hop sizing. Vanilla types only, so the seam compiles on every loader.
      *
