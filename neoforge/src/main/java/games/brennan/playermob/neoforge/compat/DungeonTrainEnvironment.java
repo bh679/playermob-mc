@@ -319,8 +319,12 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         return best;
     }
 
-    /** Columns each way to look for the edge of a hole in the floor. */
-    private static final int HOLE_SCAN = 4;
+    /** Columns each way along the train to look for the edge of a hole in the floor. */
+    private static final int HOLE_SCAN_LENGTH = 9;
+    /** The same across it. */
+    private static final int HOLE_SCAN_WIDTH = 5;
+    /** Columns from the deck to jump from: near enough to leap across. */
+    private static final int HOLE_REACH = 2;
     /** Deepest below the deck's surface a mob in a hole stands: on the track, two blocks down. */
     private static final double HOLE_DEPTH = 2.75;
 
@@ -339,41 +343,65 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         if (depth < 0.05 || depth > HOLE_DEPTH
                 || mx < carriageWorldBox.minX || mx > carriageWorldBox.maxX
                 || mz < carriageWorldBox.minZ || mz > carriageWorldBox.maxZ) {
+            if (logsHoleScan(self)) {
+                LOGGER.info("[HoleScan #{}] not under the train: pos={} box={}", self.getId(), self.position(), carriageWorldBox);
+            }
             return null;
         }
         Trains.Carriage c = nearestCarriageHandle(level, mx, self.getY(), mz);
         AABBdc bb = c == null ? null : c.ship().worldAABB();
         if (bb == null || shipSolid(c.ship(), level, mx, floorY + 0.5, mz)) {
+            if (logsHoleScan(self)) {
+                LOGGER.info("[HoleScan #{}] under whole floor: pos={} box={}", self.getId(), self.position(), carriageWorldBox);
+            }
             return null;                                    // the floor above is whole
         }
         ManagedShip ship = c.ship();
         // Columns of the carriage's own grid, which slides through the world's along X.
         double gridX = bb.minX() + Mth.floor(mx - bb.minX()) + 0.5;
         double gridZ = Math.round(bb.minZ()) + Mth.floor(mz - Math.round(bb.minZ())) + 0.5;
+        // Nearest deck first, then the nearest track from where that deck is in reach: a blast can clear
+        // more floor than a leap covers, and the mob then has to walk along under it.
         Vec3 deck = null;
-        Vec3 place = null;
         double deckCost = Double.MAX_VALUE;
-        double placeCost = Double.MAX_VALUE;
-        for (int dx = -HOLE_SCAN; dx <= HOLE_SCAN; dx++) {
-            for (int dz = -HOLE_SCAN; dz <= HOLE_SCAN; dz++) {
+        for (int dx = -HOLE_SCAN_LENGTH; dx <= HOLE_SCAN_LENGTH; dx++) {
+            for (int dz = -HOLE_SCAN_WIDTH; dz <= HOLE_SCAN_WIDTH; dz++) {
                 double wx = gridX + dx;
                 double wz = gridZ + dz;
-                if (wx < bb.minX() || wx > bb.maxX() || wz < bb.minZ() || wz > bb.maxZ()) {
-                    continue;
-                }
                 double cost = Math.hypot(wx - mx, wz - mz);
-                if (cost < placeCost && isOpenOverTrack(ship, level, wx, floorY, wz)) {
-                    placeCost = cost;
-                    place = new Vec3(wx, floorY, wz);
-                }
-                if (cost < deckCost && isDeckBeside(ship, level, wx, floorY, wz)
+                if (cost < deckCost && isInside(bb, wx, wz) && isDeckBeside(ship, level, wx, floorY, wz)
                         && corridorClear(ship, level, mx, mz, wx, wz, floorY + 1.5, 2, self.getBbWidth() / 2.0)) {
                     deckCost = cost;
                     deck = new Vec3(wx, floorY + 1.0, wz);
                 }
             }
         }
+        Vec3 place = null;
+        double placeCost = Double.MAX_VALUE;
+        for (int dx = -HOLE_REACH; deck != null && dx <= HOLE_REACH; dx++) {
+            for (int dz = -HOLE_REACH; dz <= HOLE_REACH; dz++) {
+                double wx = deck.x + dx;
+                double wz = deck.z + dz;
+                double cost = Math.hypot(wx - mx, wz - mz);
+                if (cost < placeCost && isInside(bb, wx, wz) && isOpenOverTrack(ship, level, wx, floorY, wz)) {
+                    placeCost = cost;
+                    place = new Vec3(wx, floorY, wz);
+                }
+            }
+        }
+        if (logsHoleScan(self)) {
+            LOGGER.info("[HoleScan #{}] pos={} box={} deck={} place={}", self.getId(), self.position(),
+                    carriageWorldBox, deck, place);
+        }
         return deck == null || place == null ? null : new TrainEnvironment.HoleExit(deck, place.x, place.z);
+    }
+
+    private static boolean logsHoleScan(Entity self) {
+        return PlayerMobConfig.debugSpawnLog() && self.tickCount % 20 == 0;
+    }
+
+    private static boolean isInside(AABBdc bb, double wx, double wz) {
+        return wx >= bb.minX() && wx <= bb.maxX() && wz >= bb.minZ() && wz <= bb.maxZ();
     }
 
     /** True if the carriage has no floor here and the track below has room for a block (rails do not). */
