@@ -1284,9 +1284,17 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         return BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) >= blocksNeeded();
     }
 
+    /** True if the train is too far along the track from {@code top} to be boarded from there. */
+    private boolean isOutOfTrainsReach(BlockPos top) {
+        return ClimbRouteFinder.gapAlongTrack(top, target.worldBox()) > ABANDON_DISTANCE;
+    }
+
     /** Start up existing stairs or a ladder, if there is one in reach. */
     private boolean takeWayUp() {
         climbRoute = resolveClimbRoute();
+        if (climbRoute != null && isOutOfTrainsReach(climbRoute.top())) {
+            climbRoute = null;   // it would only be dropped again on the next tick
+        }
         if (climbRoute == null) {
             return false;
         }
@@ -1530,7 +1538,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         double topDist = Math.hypot(mob.getX() - (top.getX() + 0.5), mob.getZ() - (top.getZ() + 0.5));
         // The route does NOT move, but the CARRIAGE does — once the train has slid beyond boarding
         // reach of the top, this route is no longer a way back on.
-        if (Math.abs(top.getX() + 0.5 - (box.minX + box.maxX) / 2.0) > ABANDON_DISTANCE) {
+        if (isOutOfTrainsReach(top)) {
+            trace("CLIMB dropped: train too far from top={} box=[{}..{}]", top, f(box.minX), f(box.maxX));
             climbRoute = null;
             enterApproach();
             return;
