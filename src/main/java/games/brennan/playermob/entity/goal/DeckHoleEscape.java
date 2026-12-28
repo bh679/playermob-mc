@@ -136,8 +136,13 @@ final class DeckHoleEscape {
         }
         BlockPos under = landingCell(mob.position(), carriage, trainSpeedX);
         int slot = recovery.blockSlot();
-        if (slot >= 0 && mob.getY() >= under.getY() + 1.0 && recovery.place(under, slot)) {
+        if (slot < 0 || mob.getY() < under.getY() + 1.0) {
+            return;
+        }
+        if (recovery.place(under, slot)) {
             placedAt = under;
+        } else {
+            rowZ = Double.NaN;   // something is in the way: look for another row
         }
     }
 

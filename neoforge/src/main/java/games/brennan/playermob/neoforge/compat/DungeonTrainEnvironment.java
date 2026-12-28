@@ -69,6 +69,7 @@ import org.joml.Vector3dc;
 import org.joml.primitives.AABBdc;
 import org.slf4j.Logger;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -325,6 +326,8 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
     private static final int HOLE_SCAN_WIDTH = 5;
     /** Columns from the deck to jump from: near enough to leap across. */
     private static final int HOLE_REACH = 2;
+    /** Half a block and half a mob, and a little for the block going down ahead of its owner. */
+    private static final double TAKEN_DISTANCE = 0.95;
     /** Deepest below the deck's surface a mob in a hole stands: on the track, two blocks down. */
     private static final double HOLE_DEPTH = 2.75;
 
@@ -359,6 +362,7 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         double gridZ = Math.round(bb.minZ()) + Mth.floor(mz - Math.round(bb.minZ())) + 0.5;
         // The nearest open track with deck in reach, not just the way out from where the mob stands: a blast
         // clears more floor than a leap covers, and leaves bits of wall that shut a corner of the hole off.
+        List<Entity> ahead = aheadInHole(self, level, carriageWorldBox, floorY);
         double half = self.getBbWidth() / 2.0;
         Vec3 deck = null;
         Vec3 place = null;
@@ -368,7 +372,8 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
                 double wx = gridX + dx;
                 double wz = gridZ + dz;
                 double cost = Math.hypot(wx - mx, wz - mz);
-                if (cost >= placeCost || !isInside(bb, wx, wz) || !isOpenOverTrack(ship, level, wx, floorY, wz)) {
+                if (cost >= placeCost || !isInside(bb, wx, wz) || !isOpenOverTrack(ship, level, wx, floorY, wz)
+                        || isTaken(ahead, wx, wz)) {
                     continue;
                 }
                 Vec3 spot = deckInReach(ship, level, bb, wx, floorY, wz, half);
@@ -404,6 +409,28 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
             }
         }
         return deck;
+    }
+
+    /**
+     * Everything down there that {@code self} gives way to. A block can't go where something stands, and mobs
+     * keeping pace with the train on the same spot would block each other for good; of two player mobs, the
+     * one with the lower id stays.
+     */
+    private static List<Entity> aheadInHole(Entity self, ServerLevel level, AABB box, int floorY) {
+        AABB under = new AABB(Math.max(box.minX, self.getX() - HOLE_SCAN_LENGTH), floorY - 2.0, box.minZ,
+                Math.min(box.maxX, self.getX() + HOLE_SCAN_LENGTH), floorY, box.maxZ);
+        return level.getEntities(self, under, e -> e.blocksBuilding && e.isAlive()
+                && !(e instanceof PlayerMobEntity && e.getId() > self.getId()));
+    }
+
+    /** True if one of {@code others} is close enough to be in the way of a block in this column. */
+    private static boolean isTaken(List<Entity> others, double wx, double wz) {
+        for (Entity e : others) {
+            if (Math.abs(e.getX() - wx) < TAKEN_DISTANCE && Math.abs(e.getZ() - wz) < TAKEN_DISTANCE) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean logsHoleScan(Entity self) {
