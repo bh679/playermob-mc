@@ -24,8 +24,16 @@ Two runs, with the versions swapping servers.
 
 ## Climbing ladders and stairs
 
-An older pair (before is 0.155.90, after is 0.156.2) got 22 of 23 and 20 of 23 aboard. Two of the three "after" misses
-never climbed the ladder; one jumped short. A rerun on the newest code is not in yet.
+| | Before | After |
+|---|---|---|
+| All seven places, got aboard | 21 of 23 | 21 of 25 |
+| Ladder and stairs only, four more rounds, got aboard | 30 of 32 | 30 of 32 |
+| Fell within 2 seconds of landing (all rounds) | 3 of 38 | 0 of 39 |
+
+In the seven-place run, three ladder mobs missed with the fix and one without it. None of the four ever tried to get
+back, so the fix never ran for them.
+
+One earlier run is left out: the computer was overloaded and the servers froze for up to 100 seconds.
 
 ## Every loader
 
