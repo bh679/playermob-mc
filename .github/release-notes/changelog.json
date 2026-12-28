@@ -1837,6 +1837,23 @@
       "released": false,
       "released_in": null,
       "released_at": null
+    },
+    {
+      "id": "train-stay-on-deck",
+      "version": "0.157.0",
+      "type": "fix",
+      "title": "Mobs stay on the Dungeon Train",
+      "summary": "Mobs riding a moving Dungeon Train often jumped to the next set of carriages, then walked straight off the side. They now stay aboard and head for the carriage door.",
+      "highlights": [
+        "Mobs no longer walk off the train after jumping between carriages",
+        "This also covers mobs that are fighting, greeting or picking up items on the train",
+        "Mobs aboard no longer walk off the train to chase something on the ground"
+      ],
+      "pr": 314,
+      "date": "2026-12-28",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }

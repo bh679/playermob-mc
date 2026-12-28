@@ -95,6 +95,12 @@ public final class TrainMotionDiag {
         LAST_LAUNCH_TICK.put(mob, mob.tickCount);
     }
 
+    /** Whether {@code mob} launched a leap in the last {@code ticks} ticks. */
+    static boolean leaptWithin(PlayerMobEntity mob, int ticks) {
+        Integer launched = LAST_LAUNCH_TICK.get(mob);
+        return launched != null && mob.tickCount - launched <= ticks;
+    }
+
     /** Call at the top of {@link GapLeap#tickFlight}, before its own landing check. */
     static void flight(PlayerMobEntity mob, Vec3 carry, double hopSpeed) {
         if (!ENABLED) {
