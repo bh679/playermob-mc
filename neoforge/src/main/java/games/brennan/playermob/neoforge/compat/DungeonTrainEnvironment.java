@@ -322,7 +322,7 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
     /** Columns each way to look for the edge of a hole in the floor. */
     private static final int HOLE_SCAN = 4;
     /** Deepest below the deck's surface a mob in a hole stands: on the track, two blocks down. */
-    private static final double HOLE_DEPTH = 2.25;
+    private static final double HOLE_DEPTH = 2.75;
 
     @Override
     public TrainEnvironment.HoleExit holeExit(Entity self, AABB carriageWorldBox) {
@@ -332,7 +332,9 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         double mx = self.getX();
         double mz = self.getZ();
         // Cheap checks first: this runs every tick of every recovery.
-        int floorY = (int) Math.round(carriageWorldBox.minY);   // rounded: minY wobbles around a whole block
+        // Rounded: minY wobbles around a whole block. For the same reason the carriage is sampled half a
+        // block up, never on the boundary, where a carriage at 78.00004 reads one cell too low.
+        int floorY = (int) Math.round(carriageWorldBox.minY);
         double depth = floorY + 1 - self.getY();
         if (depth < 0.05 || depth > HOLE_DEPTH
                 || mx < carriageWorldBox.minX || mx > carriageWorldBox.maxX
@@ -341,7 +343,7 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         }
         Trains.Carriage c = nearestCarriageHandle(level, mx, self.getY(), mz);
         AABBdc bb = c == null ? null : c.ship().worldAABB();
-        if (bb == null || shipSolid(c.ship(), level, mx, floorY, mz)) {
+        if (bb == null || shipSolid(c.ship(), level, mx, floorY + 0.5, mz)) {
             return null;                                    // the floor above is whole
         }
         ManagedShip ship = c.ship();
@@ -365,7 +367,7 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
                     place = new Vec3(wx, floorY, wz);
                 }
                 if (cost < deckCost && isDeckBeside(ship, level, wx, floorY, wz)
-                        && corridorClear(ship, level, mx, mz, wx, wz, floorY + 1, 2, self.getBbWidth() / 2.0)) {
+                        && corridorClear(ship, level, mx, mz, wx, wz, floorY + 1.5, 2, self.getBbWidth() / 2.0)) {
                     deckCost = cost;
                     deck = new Vec3(wx, floorY + 1.0, wz);
                 }
@@ -376,14 +378,14 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
 
     /** True if the carriage has no floor here and the track below has room for a block (rails do not). */
     private static boolean isOpenOverTrack(ManagedShip ship, ServerLevel level, double wx, int floorY, double wz) {
-        return shipPassable(ship, level, wx, floorY, wz)
+        return shipPassable(ship, level, wx, floorY + 0.5, wz)
             && level.getBlockState(BlockPos.containing(wx, floorY - 1, wz)).canBeReplaced();
     }
 
     /** True if a mob can stand on the deck's floor in this column. */
     private static boolean isDeckBeside(ManagedShip ship, ServerLevel level, double wx, int floorY, double wz) {
-        return shipSolid(ship, level, wx, floorY, wz) && !shipTall(ship, level, wx, floorY, wz)
-            && columnClear(ship, level, wx, wz, floorY + 1, 2);
+        return shipSolid(ship, level, wx, floorY + 0.5, wz) && !shipTall(ship, level, wx, floorY + 0.5, wz)
+            && columnClear(ship, level, wx, wz, floorY + 1.5, 2);
     }
 
     /**
@@ -446,7 +448,7 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
      * this carriage's own side: past its end is the next carriage, whose walls are not in {@code ship}.
      */
     private static boolean corridorClear(ManagedShip ship, ServerLevel level, double fromX, double fromZ,
-                                         double toX, double toZ, int y, int height, double halfWidth) {
+                                         double toX, double toZ, double y, int height, double halfWidth) {
         double dx = toX - fromX;
         double dz = toZ - fromZ;
         AABBdc bb = ship.worldAABB();
@@ -472,7 +474,7 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
 
     /** {@code height} open cells up from {@code y}, and one more over a railing, for the top of the jump. */
     private static boolean columnClear(ManagedShip ship, ServerLevel level,
-                                       double wx, double wz, int y, int height) {
+                                       double wx, double wz, double y, int height) {
         int needed = shipTall(ship, level, wx, y - 1, wz) ? height + 1 : height;
         for (int up = 0; up < needed; up++) {
             if (shipSolid(ship, level, wx, y + up, wz)) {

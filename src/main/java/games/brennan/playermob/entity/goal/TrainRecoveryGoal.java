@@ -15,7 +15,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Pose;
@@ -28,7 +27,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -356,30 +354,34 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * documented best-effort contract, not a failure.
      */
     private static final int MAX_SWIM_REENTRIES = 3;
-    /**
-     * Max vertical rise, in blocks, from one tread to the next for a series to count as climbable.
-     * 1.0 matches what vanilla nav will actually do: {@code WalkNodeEvaluator} caps the neighbour
-     * delta at {@code floor(max(1.0, maxUpStep))} = 1 and jumps up to {@code max(1.125, maxUpStep)},
-     * so a full-block rise is fine and a slab spiral (0.5 per tread) is trivial. Deliberately NOT
-     * the mob's 0.6 step height — that would reject the full-block treads nav handles happily.
-     */
+    /** Highest step (blocks) the pathfinder will hop up from one block to the next. */
     private static final double CLIMB_MAX_RISE = 1.0;
-    /** Minimum consecutive climbable cells for a ladder column to count as a route. */
-    private static final int CLIMB_MIN_LADDER = 3;
+    /** Pause between searches for a way up, found or not: a search paths, which is dear. */
+    private static final int CLIMB_RESCAN_TICKS = 60;
+    /** Ticks without getting any closer or higher before a way up is given up on. */
+    private static final int CLIMB_STUCK_TICKS = 160;
     /**
-     * How far along the track (±X) to look for an existing staircase/ladder. DT stamps its
-     * `pillars/adjunct_stairs` modules at most once per ~100 blocks and only on elevated track, so
-     * "no route" is the common answer — this bound keeps the miss cheap rather than chasing a
-     * structure that is usually not there.
+     * Ticks to stand still after a fall before looking for a way up. Until then the mob still belongs to
+     * the train, and Sable gives its path searches the train's own coordinates: nothing is in reach.
      */
-    private static final int CLIMB_SCAN_X = 16;
-    /**
-     * How far out from the carriage face to sweep for a route. DT's staircase footprint is 3 wide
-     * starting one block off the track corridor, so 1..3 covers it exactly.
-     */
-    private static final int CLIMB_SCAN_OUT = 3;
-    /** Rescan cadence for the (world-static) climb route — see findClimbRoute. */
-    private static final int CLIMB_RESCAN_TICKS = 20;
+    private static final int SETTLE_TICKS = 10;
+    /** A mob waits its turn for a ladder while another is in it, or this near its foot (blocks) and nearer. */
+    private static final double LADDER_QUEUE_DIST = 2.5;
+    /** Times a mob knocked down the stairs may start up them again. */
+    private static final int MAX_CLIMB_FALLS = 3;
+    /** Searches in a row that may find no way on before the mob stops and builds the rest. */
+    private static final int MAX_BLOCKED_SEARCHES = 4;
+    /** Longest walk (ticks) to clear ground to build on. */
+    private static final int BUILD_SPOT_TICKS = 100;
+    /** After giving up on a way up, ticks before looking for one again. */
+    private static final int CLIMB_RETRY_TICKS = 600;
+    /** From this near a ladder's foot (blocks) the mob walks straight in: paths can end a block short. */
+    private static final double LADDER_STEP_IN_DIST = 1.6;
+    /** Sideways speed limit (blocks per tick) on a ladder, and how much of the distance to cover in one. */
+    private static final double LADDER_DRIFT = 0.1;
+    private static final double LADDER_DRIFT_GAIN = 0.3;
+    /** Within this of a ladder column's middle (blocks) the mob counts as in it. */
+    private static final double IN_COLUMN_DIST = 0.5;
     /**
      * How close to the top of the flight counts as having arrived. Paired with the height test in
      * {@link #tickClimb()}: on a spiral the mob crosses deck height while still most of a turn short
@@ -387,32 +389,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * board. 1.5 is "standing on the landing", not merely near it.
      */
     private static final double CLIMB_ARRIVE_DIST = 1.5;
-    /**
-     * Hard cap on full-A* {@code createPath} probes per route scan. Each one is orders of magnitude
-     * dearer than a block lookup, and the scan band is ~100 columns, so probing them all would cost
-     * more than the tower it saves. Missing a staircase further along the rail just falls through to
-     * BRIDGE — the behaviour before this phase existed.
-     */
-    private static final int CLIMB_MAX_PATH_PROBES = 6;
-
     private enum Phase { IDLE, SWIM_TO_SHORE, APPROACH, CLIMB, BRIDGE, GATHER, CRAFT }
-
-    /**
-     * An existing way up that the mob can use instead of building one: either a ladder column or a
-     * series of treads (DT's slab/stairs spiral). {@code base} is where the mob walks to, {@code top}
-     * is the surface it ends on, {@code ladder} picks which tick handler drives the ascent — vanilla
-     * nav climbs treads unaided but cannot path a ladder at all.
-     *
-     * <p>World-space and <b>static</b>: these are worldgen structures beside the track, so unlike
-     * {@code target.worldBox()} a found route never needs re-resolving. Only its <em>relevance</em>
-     * expires, as the carriage slides past it.</p>
-     *
-     * <p>{@code base} is meaningful for the ladder case only — it's the rung to walk to. For treads
-     * the pathfinder owns the whole approach, so nothing reads it; it is captured (as the mob's
-     * position at scan time, hence stale immediately) purely to keep one record shape. Don't build
-     * on it for treads.</p>
-     */
-    private record ClimbRoute(BlockPos base, BlockPos top, boolean ladder) { }
 
     private static final Logger LOGGER = LogUtils.getLogger();
     /** Throttle for the per-tick off-tracks trace (ticks) — one-shot events log immediately. */
@@ -459,6 +436,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private int waitingTicks = 0;                  // consecutive ticks held beside the deck waiting for an opening
     private Vec3 leapTarget;                       // deck point being leapt at, moving with the train; null = not leaping
     private int leapTicks = 0;                     // ticks since the leap was launched
+    private boolean buildHigher = false;           // waited level with the deck in vain: go up over the railings
     private int towerPlacements = 0;               // blocks placed while TOWERING (excludes the step off the bed)
     private int bridgeStallTicks = 0;              // ticks in BRIDGE with no placement and no height gained
     private double lastBridgeY = -1.0e9;           // mob y at the last BRIDGE progress check
@@ -476,8 +454,15 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private int swimReentries = 0;     // times this ATTEMPT has fallen back in the water (loop bound)
     private int swimStopTick = -100000; // mob.tickCount when the last recovery ended (attempt linking)
     private int groundedTicks = 0;     // consecutive ticks with footing while swimming
-    private ClimbRoute climbRoute;     // cached existing way up; world-static, see ClimbRoute
-    private int climbScanTick = 0;     // mob.tickCount of the last route scan (rescan cadence)
+    private ClimbRouteFinder.ClimbRoute climbRoute;     // cached existing way up; world-static, see ClimbRouteFinder
+    private int nextClimbScanTick = 0; // mob.tickCount from which to look for a way up again
+    private int climbFalls = 0;                    // times knocked down the stairs on this climb
+    private int treadsBlocked = 0;                 // searches in a row that found no way on up the stairs
+    private int nextTreadPathTick = 0;             // earliest next path search from where the stairs are blocked
+    private BlockPos buildSpot;                    // clear ground being walked to, to build a tower on
+    private int buildSpotTicks = 0;                // ticks spent walking there
+    private int nextBuildSpotTick = 0;             // earliest next search for such a spot
+    private int climbStuckTicks = 0;   // consecutive climb ticks neither closer nor higher
     private double bestClimbY = -1.0e9;   // highest Y reached on the route (watermark)
     private double bestClimbDist = Double.MAX_VALUE;  // closest approach to the route top (watermark)
     private int gatherBreakTicks = 0;
@@ -641,6 +626,9 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         leapTarget = null;
         holeEscape.reset();
         towerPlacements = 0;
+        buildHigher = false;
+        buildSpot = null;
+        nextBuildSpotTick = 0;
         bridgeStallTicks = 0;
         lastBridgeY = -1.0e9;
         lastBridgePlacements = -1;
@@ -659,7 +647,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
         groundedTicks = 0;
         climbRoute = null;
-        climbScanTick = 0;
+        nextClimbScanTick = 0;
+        climbStuckTicks = 0;
         bestClimbY = -1.0e9;
         bestClimbDist = Double.MAX_VALUE;
         bestApproachDist = Double.MAX_VALUE;
@@ -776,7 +765,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // Never settle on the rails/bed — the mob can't board the moving carriage from the
         // static track, so if it's on the tracks, get off them first (re-approach an off-track
         // launch spot) before towering/gathering/waiting.
-        if (onTracks() && phase != Phase.APPROACH) {
+        if (onTracks() && phase != Phase.APPROACH && !isClimbingFromBelow()) {
             enterApproach();
         }
         switch (phase) {
@@ -1095,7 +1084,14 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // gather, wait, board — runs until the mob is beside the line, because it can't board the
         // moving carriage from the static bed. Only once off does the normal approach/tower resume.
         if (on) {
+            // Under a raised track there is no side to step off: look for a way up from there too.
+            if (isBelowTrack() && totalTicks >= SETTLE_TICKS && !hasBlocksForClimb() && takeWayUp()) {
+                return;
+            }
             tickGetOffTracks(box);
+            return;
+        }
+        if (totalTicks < SETTLE_TICKS && !hasBlocksForClimb()) {
             return;
         }
         clearClimbObstruction(box);   // clear foliage in the way as it walks up to the spot
@@ -1133,6 +1129,15 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             traceTick("approach adjacent-not-high-enough → BUILD UP (mobY={} deckMinY={} horizDist={} blocks={})",
                     f(mob.getY()), f(box.minY), f(horizontalDistToBox(box)),
                     BlockSourcePolicy.bridgeBlockCount(mob.getInventory()));
+            // Too few blocks to get up there, and no tower begun: stairs or a ladder will.
+            if (towerPlacements == 0 && !hasBlocksForClimb()) {
+                if (!mob.onGround() && !mob.isInWater() && !mob.onClimbable()) {
+                    return;   // in mid-step every path search fails: look once it lands
+                }
+                if (takeWayUp()) {
+                    return;
+                }
+            }
             commitToBuildUp();
             return;
         }
@@ -1232,7 +1237,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * the deck: mobs used to wait there for ever.</p>
      */
     private boolean readyToBoard(AABB box) {
-        if (!mob.onGround()) {
+        if (!mob.onGround() && !isOnClimbLadder()) {
             return false;   // standing height only — an airborne sample reads a block high
         }
         int y = mob.blockPosition().getY();
@@ -1240,7 +1245,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             return false;
         }
         return y >= towerCapY(box)
-            || towerPlacements == 0
+            || (towerPlacements == 0 && !buildHigher)
             || BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) <= 0;
     }
 
@@ -1274,21 +1279,42 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
     }
 
+    private boolean hasBlocksForClimb() {
+        return BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) >= blocksNeeded();
+    }
+
+    /** Start up existing stairs or a ladder, if there is one in reach. */
+    private boolean takeWayUp() {
+        climbRoute = resolveClimbRoute();
+        if (climbRoute == null) {
+            return false;
+        }
+        trace("CLIMB {} base={} top={}", climbRoute.ladder() ? "ladder" : "stairs", climbRoute.base(), climbRoute.top());
+        phase = Phase.CLIMB;
+        phaseTicks = 0;
+        approachStuckTicks = 0;
+        climbStuckTicks = 0;
+        waitingTicks = 0;
+        climbFalls = 0;
+        treadsBlocked = 0;
+        nextTreadPathTick = 0;
+        towerPlacements = 0;
+        mob.getNavigation().stop();
+        bestClimbY = -1.0e9;
+        bestClimbDist = Double.MAX_VALUE;
+        return true;
+    }
+
     private void commitFromApproach() {
         phaseTicks = 0;
         approachStuckTicks = 0;
         // An existing way up beats both alternatives outright: it costs no blocks, needs no gathering
         // trip, and DT's staircases top out exactly at carriage-floor level beside the track — which
         // is the boarding position. Only build when there's nothing to walk up.
-        ClimbRoute route = resolveClimbRoute();
-        if (route != null) {
-            climbRoute = route;
-            phase = Phase.CLIMB;
-            bestClimbY = -1.0e9;
-            bestClimbDist = Double.MAX_VALUE;
+        if (takeWayUp()) {
             return;
         }
-        if (BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) >= blocksNeeded()) {
+        if (hasBlocksForClimb()) {
             phase = Phase.BRIDGE;
             bestStairsY = -1.0e9;
             stairsStuckTicks = 0;
@@ -1462,7 +1488,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // epsilon (minZ logs as -0.00), and floor(-0.0001)-1 = -2 aims the mob two cells into the
         // void instead of the one cell just past the face. Math.round is robust to ±epsilon on
         // either face — north = first cell below minZ, south = first cell at/above maxZ.
-        return dir < 0 ? (int) Math.round(box.minZ) - 1 : (int) Math.round(box.maxZ);
+        return ClimbRouteFinder.firstColumn(box, dir);
     }
 
     /** True if off-bed column {@code (x,z)} has footing the mob can step to without bridging (≤1 up, ≤3 down). */
@@ -1477,11 +1503,11 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * Walk up an existing route instead of building one. Two mechanically DIFFERENT ascents behind
      * one phase, because vanilla treats them nothing alike:
      *
-     * <p><b>Treads (DT's slab/stairs spiral) need no help at all.</b> {@code WalkNodeEvaluator} caps
+     * <p><b>Treads (DT's slab/stairs spiral) need little help.</b> {@code WalkNodeEvaluator} caps
      * a neighbour's vertical delta at 1 and jumps up to 1.125, so a half-block-per-tread spiral is
-     * ordinary walking to the pathfinder. All this phase does is point navigation at the top and stop
-     * BRIDGE from hijacking the mob into paving a redundant tower beside a perfectly good staircase —
-     * which is exactly what it used to do.</p>
+     * ordinary walking to the pathfinder, except where a tree has grown across it or a corner is
+     * built too low to pass. This phase points navigation at the top, clears the tree, and builds on
+     * from where the stairs stop being any use.</p>
      *
      * <p><b>Ladders are invisible to the pathfinder.</b> {@code WalkNodeEvaluator} never looks at
      * {@code BlockTags.CLIMBABLE}, {@code PathType} has no climbable value, and {@code getNeighbors}
@@ -1500,33 +1526,27 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
         clearClimbObstruction(box);               // foliage over a staircase stalls this like it does BRIDGE
         BlockPos top = climbRoute.top();
-        // Finished only when the mob is BOTH high enough AND actually at the top of the flight.
-        //
-        // Height alone is not enough, and on DT's spiral staircases it is actively wrong: the flight
-        // wraps around a central core, so the mob passes deck height while it is still most of a turn
-        // away from the top landing. Stopping there parked it on a tread partway round — and because
-        // waitForOpening halts navigation and zeroes horizontal velocity, it just stood on the stairs
-        // instead of walking the last few blocks up to where it could actually board.
         double topDist = Math.hypot(mob.getX() - (top.getX() + 0.5), mob.getZ() - (top.getZ() + 0.5));
-        if (mob.getY() >= box.minY - 0.1 && topDist <= CLIMB_ARRIVE_DIST) {
-            if (readyToBoard(box)) {
-                waitForOpening(box);
-            } else if (mob.onGround()) {
-                climbRoute = null;      // the stairs stop short of the deck: build the last step
-                commitToBuildUp();
-            }
-            return;
-        }
-        // The route is worldgen and does NOT move, but the CARRIAGE does — once the train has slid
-        // beyond boarding reach of the stair top, this route is no longer a way back on.
+        // The route does NOT move, but the CARRIAGE does — once the train has slid beyond boarding
+        // reach of the top, this route is no longer a way back on.
         if (Math.abs(top.getX() + 0.5 - (box.minX + box.maxX) / 2.0) > ABANDON_DISTANCE) {
             climbRoute = null;
             enterApproach();
             return;
         }
         if (climbRoute.ladder()) {
-            tickLadder();
+            if (tickLadder(box) || climbRoute == null) return;   // holding at the top, or done with the ladder
         } else {
+            // Finished only when the mob is BOTH high enough AND at the top of the flight: a spiral
+            // passes that height while still most of a turn away from its landing.
+            if (mob.onGround() && mob.blockPosition().getY() >= top.getY() && topDist <= CLIMB_ARRIVE_DIST) {
+                if (readyToBoard(box) && ++waitingTicks <= WAIT_FOR_OPENING_TICKS) {
+                    waitForOpening(box);
+                } else {
+                    buildFromTop();
+                }
+                return;
+            }
             tickTreads();
         }
         // Progress = a new HIGHEST point on the route, OR a new CLOSEST approach to the top (both
@@ -1534,23 +1554,101 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // would read as a stall on any hitch. The horizontal half matters now that the phase runs on
         // past deck height: the final walk around to the landing gains no height at all, and without
         // it that stretch would sit there burning down the stall timer.
-        if (mob.getY() > bestClimbY + 0.05) {
-            bestClimbY = mob.getY();
+        boolean higher = mob.getY() > bestClimbY + 0.05;
+        boolean closer = topDist < bestClimbDist - 0.05;
+        if (higher || closer) {
+            bestClimbY = Math.max(bestClimbY, mob.getY());
+            bestClimbDist = Math.min(bestClimbDist, topDist);
+            climbStuckTicks = 0;
             markProgress();
+        } else if (++climbStuckTicks > CLIMB_STUCK_TICKS || treadsBlocked >= MAX_BLOCKED_SEARCHES) {
+            trace("CLIMB gave up pos=({},{},{}) path={}", f(mob.getX()), f(mob.getY()), f(mob.getZ()),
+                    mob.getNavigation().getPath());
+            climbRoute = null;
+            nextClimbScanTick = mob.tickCount + CLIMB_RETRY_TICKS;
+            enterApproach();
         }
-        if (topDist < bestClimbDist - 0.05) {
-            bestClimbDist = topDist;
-            markProgress();
-        }
+    }
+
+    /**
+     * At the top of the way up, and still not aboard: either it stops short of the deck, or railings hide
+     * the openings from this height. Build the rest, a block or two, on top of it.
+     */
+    private void buildFromTop() {
+        climbRoute = null;
+        waitingTicks = 0;
+        nextClimbScanTick = mob.tickCount + CLIMB_RESCAN_TICKS;
+        buildHigher = true;
+        commitToBuildUp();
+    }
+
+    /**
+     * Climbing, and still below the track: it may have to cross under the line to reach the way up. That
+     * is not being on the tracks, although {@link #onTracks()} reads it so whatever the height.
+     */
+    private boolean isClimbingFromBelow() {
+        return phase == Phase.CLIMB && isBelowTrack();
+    }
+
+    /** Low enough to pass beneath the track bed. */
+    private boolean isBelowTrack() {
+        return mob.blockPosition().getY() + 1 < Math.round(target.worldBox().minY) - 2;
+    }
+
+    /** In the column of the ladder being climbed, at any height. */
+    private boolean isOnClimbLadder() {
+        if (phase != Phase.CLIMB || climbRoute == null || !climbRoute.ladder()) return false;
+        BlockPos base = climbRoute.base();
+        return Math.abs(mob.getX() - (base.getX() + 0.5)) <= IN_COLUMN_DIST
+                && Math.abs(mob.getZ() - (base.getZ() + 0.5)) <= IN_COLUMN_DIST;
     }
 
     /** Nav-driven ascent: vanilla pathfinding climbs treads unaided, so just aim it at the top. */
     private void tickTreads() {
         BlockPos top = climbRoute.top();
-        if (phaseTicks % pathReissueTicks() == 0 || mob.getNavigation().isDone()) {
-            mob.getNavigation().moveTo(top.getX() + 0.5, top.getY(), top.getZ() + 0.5, moveSpeed);
+        dropPathAfterFall();
+        // Only once the last path ends: the stairs don't move, and asking again in mid-hop clears the path.
+        if (mob.getNavigation().isDone() && mob.onGround() && mob.tickCount >= nextTreadPathTick) {
+            Path path = ClimbRouteFinder.pathToward(mob, top, 0);
+            if (path == null || path.getNodeCount() <= 1) {
+                nextTreadPathTick = mob.tickCount + placeIntervalTicks();
+                clearTreeOnStairs();
+            } else {
+                treadsBlocked = 0;
+                mob.getNavigation().moveTo(path, moveSpeed);
+            }
         }
         mob.getLookControl().setLookAt(top.getX() + 0.5, top.getY(), top.getZ() + 0.5);
+    }
+
+    /** Knocked off the stairs: the old path starts well overhead, so drop it and start up again from here. */
+    private void dropPathAfterFall() {
+        Path path = mob.getNavigation().getPath();
+        if (path == null || path.isDone() || !mob.onGround()
+                || path.getNextNodePos().getY() - mob.getY() <= CLIMB_MAX_RISE) {
+            return;
+        }
+        mob.getNavigation().stop();
+        if (climbFalls++ < MAX_CLIMB_FALLS) {
+            bestClimbY = mob.getY();
+            bestClimbDist = Double.MAX_VALUE;
+            climbStuckTicks = 0;
+        }
+    }
+
+    /** The way on is blocked: break one block of the tree grown across the stairs, if that is what it is. */
+    private void clearTreeOnStairs() {
+        if (!(mob.level() instanceof ServerLevel level) || !mobGriefingOn()) return;
+        List<BlockPos> tree = ClimbRouteFinder.treeAround(level, mob.blockPosition());
+        if (tree.isEmpty()) {
+            treadsBlocked++;
+            return;
+        }
+        treadsBlocked = 0;
+        lookAt(tree.get(0));
+        MiningMath.breakLikePlayer(level, tree.get(0), mob);
+        climbStuckTicks = 0;
+        markProgress();
     }
 
     /**
@@ -1560,145 +1658,166 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      *
      * <p>Note this sets the jump FLAG on the entity — it does not claim {@link Flag#JUMP} on the
      * goal, which would stop FloatGoal (see the constructor). Different mechanisms entirely.</p>
+     *
+     * <p>Once level with the deck it stays there, climbing back up whenever it slips below, until
+     * {@link #tryBoardNow} finds an opening. There is nothing to stand on up there.</p>
+     *
+     * @return true while it is waiting at the top, so not expected to get any higher
      */
-    private void tickLadder() {
+    private boolean tickLadder(AABB box) {
         BlockPos base = climbRoute.base();
         double cx = base.getX() + 0.5, cz = base.getZ() + 0.5;
-        mob.getLookControl().setLookAt(cx, mob.getEyeY(), cz);
-        if (mob.onClimbable()) {
-            // On the ladder: stop navigating (the path graph has no rung to aim at) and let the
-            // climb clamp carry us up, nudging inward so we stay in the column.
-            //
+        if (isOnClimbLadder()) {
+            mob.getNavigation().stop();
+            boolean atTop = mob.getY() >= climbRoute.top().getY();
+            boolean endsShort = !BoardingLeap.isLevelWithDeck(climbRoute.top().getY() + 1, box);
+            if (atTop && (endsShort || ++waitingTicks > WAIT_FOR_OPENING_TICKS)) {
+                stepOffLadder(box);
+                return false;
+            }
+            holdAt(cx, cz);
+            if (BoardingLeap.isLevelWithDeck(mob.blockPosition().getY(), box)) {
+                mob.getLookControl().setLookAt(cx, mob.getEyeY(), (box.minZ + box.maxZ) / 2.0);
+                markProgress();
+                return true;
+            }
             // It MUST be getJumpControl().jump(), not setJumping(true). Mob.serverAiStep runs
             // goalSelector.tick() (us) and THEN jumpControl.tick(), which unconditionally does
             // `mob.setJumping(this.jump)` — so a flag we set directly is clobbered back to false in
-            // the same tick, before travel() ever reads it. Going through the control is what makes
-            // it survive to the climb clamp; it's also why the flag can never get stuck on.
-            mob.getNavigation().stop();
+            // the same tick, before travel() ever reads it. From the ground it is an ordinary hop,
+            // which reaches a ladder that starts a block up.
             mob.getJumpControl().jump();
-            mob.getMoveControl().setWantedPosition(cx, mob.getY() + 1.0, cz, moveSpeed);
-            return;
+            return bestClimbY >= climbRoute.top().getY();   // only bobbing at the top
         }
-        if (phaseTicks % pathReissueTicks() == 0 || mob.getNavigation().isDone()) {
-            mob.getNavigation().moveTo(cx, base.getY(), cz, moveSpeed);   // ordinary walk to the foot
+        if (isOffLadderTop()) {
+            buildFromTop();
+            return false;
         }
-    }
-
-    /** Cached route lookup on a cadence — the structure is world-static, so this is pure rescan cost. */
-    private ClimbRoute resolveClimbRoute() {
-        if (climbRoute == null || mob.tickCount - climbScanTick >= CLIMB_RESCAN_TICKS) {
-            climbScanTick = mob.tickCount;
-            climbRoute = findClimbRoute(target.worldBox());
+        mob.getLookControl().setLookAt(cx, mob.getEyeY(), cz);
+        double dist = Math.hypot(mob.getX() - cx, mob.getZ() - cz);
+        if (dist <= LADDER_QUEUE_DIST && isLadderTaken(dist)) {
+            mob.getNavigation().stop();
+            climbStuckTicks = 0;   // waiting its turn; the stall limit still ends it
+            return false;
         }
-        return climbRoute;
+        if (dist <= LADDER_STEP_IN_DIST && mob.getNavigation().isDone()) {
+            mob.getMoveControl().setWantedPosition(cx, base.getY(), cz, moveSpeed);
+        } else if (mob.getNavigation().isDone()) {
+            Path path = ClimbRouteFinder.pathTo(mob, base, 0);
+            mob.getNavigation().moveTo(path != null ? path : ClimbRouteFinder.pathTo(mob, base, 1), moveSpeed);
+        }
+        return false;
     }
 
     /**
-     * Nearest existing way up to deck level beside the track, or {@code null} if there is none —
-     * which is the COMMON answer: DT stamps these roughly once per 100 blocks and only where the
-     * track runs on pillars, so this must stay cheap on the miss.
-     *
-     * <p>Sweeps the band just outside the carriage's near Z face ({@link #CLIMB_SCAN_OUT} deep,
-     * matching DT's 3-wide staircase footprint) over a bounded X window, and prefers whichever
-     * candidate is nearest. Ladder columns are checked first — they're an unambiguous single-block
-     * test, where a tread series needs the whole column walked.</p>
+     * Drift to {@code (x, z)}. Set directly: the move control walks the way the mob faces, and in so small
+     * a space it overshoots, turns round and walks out of the ladder.
      */
-    private ClimbRoute findClimbRoute(AABB box) {
-        if (!(mob.level() instanceof ServerLevel level)) return null;
-        boolean nearNorth = Math.abs(mob.getZ() - box.minZ) <= Math.abs(mob.getZ() - box.maxZ);
-        int step = nearNorth ? -1 : 1;
-        int firstOff = offBedColumn(box, step);
-        int deckY = (int) Math.round(box.minY);
-        int feetY = mob.blockPosition().getY();
-        int mx = mob.blockPosition().getX();
-        // Pass 1 — ladders, everywhere in the band. Pure block lookups, so it's cheap to sweep the
-        // whole window. Ladders MUST be found this way: the pathfinder is blind to them (see
-        // tickClimb), so the path probe in pass 2 can never turn one up.
-        ClimbRoute ladder = null;
-        double ladderDist = Double.MAX_VALUE;
-        for (int out = 1; out <= CLIMB_SCAN_OUT; out++) {
-            int cz = firstOff + step * (out - 1);
-            for (int dx = -CLIMB_SCAN_X; dx <= CLIMB_SCAN_X; dx++) {
-                int cx = mx + dx;
-                double d = Math.hypot(cx + 0.5 - mob.getX(), cz + 0.5 - mob.getZ());
-                if (d >= ladderDist) continue;
-                ClimbRoute r = ladderAt(level, cx, cz, deckY);
-                if (r == null) continue;
-                ladderDist = d;
-                ladder = r;
+    private void holdAt(double x, double z) {
+        mob.getMoveControl().setWantedPosition(mob.getX(), mob.getY(), mob.getZ(), 0.0);
+        mob.setDeltaMovement(
+                Mth.clamp((x - mob.getX()) * LADDER_DRIFT_GAIN, -LADDER_DRIFT, LADDER_DRIFT),
+                mob.getDeltaMovement().y,
+                Mth.clamp((z - mob.getZ()) * LADDER_DRIFT_GAIN, -LADDER_DRIFT, LADDER_DRIFT));
+    }
+
+    /**
+     * At the top of a ladder with nothing to stand on: put a block beside its top rung and step onto it.
+     * From there the mob builds the rest like any other tower, clear of the ladder for the next one.
+     */
+    private void stepOffLadder(AABB box) {
+        BlockPos top = climbRoute.top();
+        BlockPos ledge = freeLedge(top, box);
+        if (ledge == null) {
+            trace("CLIMB no room beside the ladder top={}", top);
+            climbRoute = null;
+            nextClimbScanTick = mob.tickCount + CLIMB_RETRY_TICKS;
+            enterApproach();
+            return;
+        }
+        if (mob.getY() < top.getY() + 1.0) {
+            mob.getJumpControl().jump();
+        }
+        if (!mob.level().getBlockState(ledge).canBeReplaced() && !ClimbRouteFinder.isLeaves(mob.level(), ledge)) {
+            holdAt(ledge.getX() + 0.5, ledge.getZ() + 0.5);   // over the top, the push carries it across
+            return;
+        }
+        holdAt(top.getX() + 0.5, top.getZ() + 0.5);   // not before the ledge is there, or it falls
+        if (clearFoliage(ledge)) {
+            return;
+        }
+        grantRecoveryPlanks("top of a ladder with empty backpack");
+        int slot = bridgeBlockSlot();
+        if (slot >= 0 && phaseTicks % placeIntervalTicks() == 0) {
+            lookAt(ledge);
+            if (tryPlaceBridgeBlock(ledge, slot)) {
+                placementsUsed++;
+                markProgress();
             }
         }
-        if (ladder != null && BoardingLeap.leadsUp(feetY, ladder.top().getY())) return ladder;
-        if (!BoardingLeap.leadsUp(feetY, deckY)) return null;   // already up here: that's ground, not stairs
-        // Pass 2 — treads, via the pathfinder, STRICTLY BOUNDED. createPath runs a full A* and is far
-        // too expensive to fire per candidate column (the band is ~100 of them), so probe only the
-        // few deck-level spots nearest the mob and accept that a staircase further along the rail is
-        // missed. A miss just falls through to BRIDGE, which is the old behaviour — no regression.
-        int probes = 0;
-        for (int dx : nearestFirstOffsets()) {
-            for (int out = 1; out <= CLIMB_SCAN_OUT && probes < CLIMB_MAX_PATH_PROBES; out++) {
-                int cz = firstOff + step * (out - 1);
-                BlockPos top = new BlockPos(mx + dx, deckY, cz);
-                // There must be something to STAND on up there. hasDryHeadroom only proves the cells
-                // above are clear, which thin air satisfies perfectly — so without this a point ten
-                // blocks up in the air beside an elevated track counted as a landing.
-                BlockState under = loadedState(level, top.below());
-                if (under == null || under.getCollisionShape(level, top.below()).isEmpty()) continue;
-                if (!hasDryHeadroom(level, top.below())) continue;   // and room to stand in
-                probes++;
-                Path path = mob.getNavigation().createPath(top, 0);
-                if (path == null || !path.canReach()) continue;
-                // And the path must actually END up there. Pathing to a target it can't stand at gets
-                // SNAPPED DOWN to the nearest reachable node — so canReach() alone happily reported
-                // success for the ground underneath the track. The mob then walked to a patch of dirt
-                // under the rails, gained no height, and sat there labelled "taking the stairs"
-                // nowhere near a staircase. Compare the end node's height to what we asked for.
-                Node end = path.getEndNode();
-                if (end == null || end.y < top.getY() - 1 || !BoardingLeap.leadsUp(feetY, end.y)) continue;
-                return new ClimbRoute(mob.blockPosition(), top, false);
+    }
+
+    /** Standing on a block beside the ladder's top rung, having stepped off it. */
+    private boolean isOffLadderTop() {
+        BlockPos feet = mob.blockPosition();
+        BlockPos top = climbRoute.top();
+        return mob.onGround() && feet.getY() == top.getY() + 1 && feet.distManhattan(top.above()) == 1;
+    }
+
+    /**
+     * A cell beside the top rung with room to stand on it: away from the train, clear of its side, else
+     * along the track. One too far out to jump from is no use: the mob would come back over the ladder.
+     */
+    private BlockPos freeLedge(BlockPos top, AABB box) {
+        if (!(mob.level() instanceof ServerLevel level)) return null;
+        Direction away = mob.getZ() > (box.minZ + box.maxZ) / 2.0 ? Direction.SOUTH : Direction.NORTH;
+        for (Direction dir : new Direction[] {away, Direction.EAST, Direction.WEST}) {
+            BlockPos ledge = top.relative(dir);
+            double z = ledge.getZ() + 0.5;
+            if (Math.max(box.minZ - z, z - box.maxZ) > BoardingLeap.STAND_DISTANCE) continue;
+            clearFoliage(ledge.above());
+            clearFoliage(ledge.above(2));
+            if (hasDryHeadroom(level, ledge) && !BuildSpotFinder.isBlocked(level, ledge.above(), towerCapY(box))) {
+                return ledge;
             }
-            if (probes >= CLIMB_MAX_PATH_PROBES) break;
         }
         return null;
     }
 
-    /**
-     * X offsets to probe, nearest the mob first, so the bounded probe budget is spent on the columns
-     * most likely to be the staircase the mob is standing at the foot of.
-     */
-    private static int[] nearestFirstOffsets() {
-        return new int[] { 0, 1, -1, 2, -2, 3, -3 };
+    /** Break leaves or plants at {@code pos}, if that is what is there. */
+    private boolean clearFoliage(BlockPos pos) {
+        if (!(mob.level() instanceof ServerLevel level) || !mobGriefingOn()) return false;
+        BlockState state = loadedState(level, pos);
+        if (state == null || state.isAir() || !state.getFluidState().isEmpty()
+                || !BlockSourcePolicy.isClearableObstruction(state)) {
+            return false;
+        }
+        MiningMath.breakLikePlayer(level, pos, mob);
+        return true;
     }
 
-    /**
-     * A ladder route in column {@code (x, z)} reaching {@code deckY}, or {@code null} — an unbroken
-     * {@link BlockTags#CLIMBABLE} run of at least {@link #CLIMB_MIN_LADDER} that tops out at the deck.
-     */
-    private ClimbRoute ladderAt(ServerLevel level, int x, int z, int deckY) {
-        BlockPos.MutableBlockPos c = new BlockPos.MutableBlockPos();
-        int runStart = -1, run = 0, bestStart = -1, bestTop = Integer.MIN_VALUE;
-        // Scan past the deck: DT's ladder columns top out AT carriage-floor level, and we want the
-        // real top of the run. Returning on the first qualifying y instead (the obvious way to write
-        // this) always reported deckY-1 for any ladder taller than CLIMB_MIN_LADDER, because the
-        // run-length test is already satisfied long before the top — which made tickClimb hand off to
-        // waitForOpening a block and a half BELOW the deck, too low to board from.
-        for (int y = mob.blockPosition().getY() - 2; y <= deckY + 1; y++) {
-            c.set(x, y, z);
-            BlockState s = loadedState(level, c);
-            if (s != null && s.is(BlockTags.CLIMBABLE)) {
-                if (run == 0) runStart = y;
-                run++;
-                if (run >= CLIMB_MIN_LADDER && y >= deckY - 1) {
-                    bestStart = runStart;
-                    bestTop = y;                    // keep going — take the HIGHEST rung, not the first
-                }
-            } else {
-                run = 0;
+    /** Two in one ladder push each other off, so only one may be in it, and the nearest goes next. */
+    private boolean isLadderTaken(double myDist) {
+        BlockPos base = climbRoute.base();
+        AABB column = new AABB(base).expandTowards(0.0, climbRoute.top().getY() + 1.0 - base.getY(), 0.0);
+        for (PlayerMobEntity other : mob.level().getEntitiesOfClass(PlayerMobEntity.class,
+                column.inflate(LADDER_QUEUE_DIST, 0.0, LADDER_QUEUE_DIST), o -> o != mob && o.isRecovering())) {
+            double dist = Math.hypot(other.getX() - (base.getX() + 0.5), other.getZ() - (base.getZ() + 0.5));
+            boolean ahead = dist < myDist || (dist == myDist && other.getId() < mob.getId());
+            if (other.getBoundingBox().intersects(column) || (ahead && other.getY() < base.getY() + 1.0)) {
+                return true;
             }
         }
-        return bestTop == Integer.MIN_VALUE
-            ? null
-            : new ClimbRoute(new BlockPos(x, bestStart, z), new BlockPos(x, bestTop, z), true);
+        return false;
+    }
+
+    /** The way up in use, or a fresh search for one; searches are spaced out whether or not they find any. */
+    private ClimbRouteFinder.ClimbRoute resolveClimbRoute() {
+        if (mob.tickCount < nextClimbScanTick) {
+            return null;
+        }
+        nextClimbScanTick = mob.tickCount + CLIMB_RESCAN_TICKS;
+        return ClimbRouteFinder.find(mob, target.worldBox());
     }
 
     // ---- BRIDGE -----------------------------------------------------------
@@ -1723,6 +1842,10 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             approachStuckTicks = 0;
             return;
         }
+        if (moveToOpenColumn(box)) {
+            bridgeStallTicks = 0;   // it has its own time limit
+            return;
+        }
         clearClimbObstruction(box);   // punch through any leaves/plants blocking the way up
         // No top-level navigation here: stairs steer onto each placed step, and jump-stack
         // pillars straight up with nav OFF (otherwise the mob walks off its own 1-wide tower).
@@ -1735,6 +1858,10 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
                 trace("bridge out-of-blocks but AT boarding height → hold for opening");
                 phase = Phase.APPROACH;
                 phaseTicks = 0;
+                return;
+            }
+            // Ran out on top of its own tower, where there is nothing to gather.
+            if (towerPlacements > 0 && firstCraftableLogSlot() < 0 && grantRecoveryPlanks("ran out partway up")) {
                 return;
             }
             // No directly-placeable block — craft logs into planks if we have any,
@@ -1770,6 +1897,37 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         } else {
             tickStairs(slot, box);
         }
+    }
+
+    /**
+     * Before starting a tower: if something is overhead, or the mob is in a ladder, walk to clear ground
+     * beside the train first. Returns true while on the way.
+     */
+    private boolean moveToOpenColumn(AABB box) {
+        if (towerPlacements > 0 || !(mob.level() instanceof ServerLevel level)) return false;
+        BlockPos feet = mob.blockPosition();
+        if (buildSpot == null) {
+            if (mob.tickCount < nextBuildSpotTick || !atBuildUpColumn(box)
+                    || BoardingLeap.isLevelWithDeck(feet.getY(), box)
+                    || !BuildSpotFinder.isBlocked(level, feet, towerCapY(box))) {
+                return false;
+            }
+            if (!mob.onGround()) return mob.onClimbable();   // let go, and slide down the ladder
+            nextBuildSpotTick = mob.tickCount + CLIMB_RESCAN_TICKS;
+            buildSpot = BuildSpotFinder.find(mob, box, towerCapY(box));
+            buildSpotTicks = 0;
+            trace("bridge blocked overhead at {} → build at {}", feet, buildSpot);
+            if (buildSpot == null) return false;
+        }
+        if ((mob.onGround() && feet.equals(buildSpot)) || ++buildSpotTicks > BUILD_SPOT_TICKS) {
+            buildSpot = null;
+            mob.getNavigation().stop();
+            return false;
+        }
+        if (mob.getNavigation().isDone() && mob.onGround()) {
+            mob.getNavigation().moveTo(ClimbRouteFinder.pathTo(mob, buildSpot, 0), moveSpeed);
+        }
+        return true;
     }
 
     /**
@@ -2559,7 +2717,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * {@code null} as "nothing usable here", the same as a water column, so the mob only ever
      * picks targets inside terrain the server already has.
      */
-    private static BlockState loadedState(Level level, BlockPos pos) {
+    static BlockState loadedState(Level level, BlockPos pos) {
         if (level.isOutsideBuildHeight(pos)) return Blocks.VOID_AIR.defaultBlockState();
         LevelChunk chunk = level.getChunkSource().getChunkNow(
             SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()));
@@ -2572,7 +2730,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * flawless "headroom" measured by collision alone (water collides with nothing), so a
      * collision-only test cheerfully reports the bottom of a lake as a place to stand.
      */
-    private boolean hasDryHeadroom(ServerLevel level, BlockPos footing) {
+    static boolean hasDryHeadroom(ServerLevel level, BlockPos footing) {
         for (int i = 1; i <= SHORE_HEADROOM; i++) {
             BlockPos a = footing.above(i);
             BlockState s = loadedState(level, a);

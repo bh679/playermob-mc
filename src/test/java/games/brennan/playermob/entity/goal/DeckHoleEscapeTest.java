@@ -28,18 +28,25 @@ class DeckHoleEscapeTest {
     }
 
     @Test
-    void theBlockGoesInTheCellTheMobJumpedFrom() {
-        assertEquals(new BlockPos(100, 77, 3),
-                DeckHoleEscape.landingCell(new Vec3(100.5, 78.2, 3.5), 77.0, 0.0));
-        assertEquals(new BlockPos(100, 77, 3),
-                DeckHoleEscape.landingCell(new Vec3(100.5, 78.2, 3.5), 76.94, 0.0), "sunk into the track");
+    void theMobJumpsFromFullTrackAndRailsButNotFromHalfSlabs() {
+        assertTrue(DeckHoleEscape.canJumpOntoBlock(77.19, carriage(78.0)), "on a rail");
+        assertTrue(DeckHoleEscape.canJumpOntoBlock(76.94, carriage(78.0)), "sunk into the track");
+        assertFalse(DeckHoleEscape.canJumpOntoBlock(76.5, carriage(78.0)), "on a half-slab");
+    }
+
+    @Test
+    void theBlockGoesOnTheTrackHoweverTheBoxWobbles() {
+        for (double minY : new double[] {77.986, 78.0, 78.00004}) {
+            assertEquals(new BlockPos(100, 77, 3),
+                    DeckHoleEscape.landingCell(new Vec3(100.5, 78.2, 3.5), carriage(minY), 0.0), "minY=" + minY);
+        }
     }
 
     @Test
     void theBlockGoesWhereTheTrainWillHaveCarriedTheMob() {
         Vec3 nearTheEdge = new Vec3(100.8, 78.2, 3.5);
-        assertEquals(101, DeckHoleEscape.landingCell(nearTheEdge, 77.0, TRAIN_SPEED).getX());
-        assertEquals(100, DeckHoleEscape.landingCell(nearTheEdge, 77.0, -TRAIN_SPEED).getX());
+        assertEquals(101, DeckHoleEscape.landingCell(nearTheEdge, carriage(78.0), TRAIN_SPEED).getX());
+        assertEquals(100, DeckHoleEscape.landingCell(nearTheEdge, carriage(78.0), -TRAIN_SPEED).getX());
     }
 
     @Test
