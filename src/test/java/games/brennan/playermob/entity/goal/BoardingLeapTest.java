@@ -57,12 +57,17 @@ class BoardingLeapTest {
             double z = start;
             int ticks = 0;
             while (!BoardingLeap.isSteppedIn(z, middle, ++ticks)) {
-                Vec3 v = BoardingLeap.stepInVelocity(z, middle, -0.08);
+                Vec3 v = BoardingLeap.stepInVelocity(z, middle, 0.0, -0.08);
                 assertTrue(v.x == 0.0 && v.y == -0.08, "straight across, falling as before");
                 z += v.z;
             }
             assertTrue(Math.abs(middle - z) <= BoardingLeap.STEP_IN_REACHED, "from " + start + " got to " + z);
         }
+    }
+
+    @Test
+    void keepsUpWithTheTrainWhileSteppingDown() {
+        assertTrue(BoardingLeap.stepInVelocity(6.5, 3.5, TRAIN_SPEED, -0.2).x == TRAIN_SPEED);
     }
 
     @Test

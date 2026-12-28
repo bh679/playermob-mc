@@ -65,12 +65,12 @@ public final class BoardingLeap {
     }
 
     /**
-     * Velocity for one tick of walking in to the middle: straight across the deck. Nothing is added for the
-     * train, which carries a mob that stands on it.
+     * Velocity for one tick of walking in to the middle: straight across the deck. The train carries
+     * a mob that stands on it, so its speed is only added in the air ({@code trainSpeedX}, else 0).
      */
-    static Vec3 stepInVelocity(double z, double middleZ, double vy) {
+    static Vec3 stepInVelocity(double z, double middleZ, double trainSpeedX, double vy) {
         double across = Math.max(-STEP_IN_SPEED, Math.min(STEP_IN_SPEED, middleZ - z));
-        return new Vec3(0.0, vy, across);
+        return new Vec3(trainSpeedX, vy, across);
     }
 
     /**

@@ -2218,7 +2218,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             return;
         }
         mob.getLookControl().setLookAt(mob.getX(), mob.getEyeY(), stepInTarget.z);
-        mob.setDeltaMovement(BoardingLeap.stepInVelocity(mob.getZ(), stepInTarget.z, mob.getDeltaMovement().y));
+        mob.setDeltaMovement(BoardingLeap.stepInVelocity(mob.getZ(), stepInTarget.z,
+                mob.onGround() ? 0.0 : driftPerTickX, mob.getDeltaMovement().y));
     }
 
     /** The jump is over, for better or worse. Aboard, recovery ends by itself; if not, start again from here. */
