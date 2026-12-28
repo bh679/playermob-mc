@@ -85,6 +85,11 @@ public final class TrainConfinement {
         return environment.boardingSpot(self, carriageBox);
     }
 
+    /** The way out of a hole in the carriage's floor, or {@code null}; see {@link TrainEnvironment#holeExit}. */
+    public static TrainEnvironment.HoleExit holeExit(Entity self, AABB carriageBox) {
+        return environment.holeExit(self, carriageBox);
+    }
+
     // ---- Carriage exploration (behaviour #3) -----------------------------
 
     /** Re-export of {@link TrainEnvironment#NO_CARRIAGE} for AI-side callers. */

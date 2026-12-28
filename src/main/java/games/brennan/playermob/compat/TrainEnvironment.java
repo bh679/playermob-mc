@@ -219,6 +219,21 @@ public interface TrainEnvironment {
     default Vec3 boardingSpot(Entity self, AABB carriageBox) { return null; }
 
     /**
+     * The way out of a hole in a carriage's floor.
+     *
+     * @param deck   the nearest deck point the mob can hop to
+     * @param placeX middle of the open column, in the hole and clear of the rails, to put a block in
+     * @param placeZ as {@code placeX}, across the train
+     */
+    record HoleExit(Vec3 deck, double placeX, double placeZ) {}
+
+    /**
+     * The way out if {@code self} is down in a hole in the carriage's floor: below the deck, inside the
+     * train's sides, with the floor above it gone. {@code null} otherwise, and always without a train mod.
+     */
+    default HoleExit holeExit(Entity self, AABB carriageBox) { return null; }
+
+    /**
      * A carriage group's current world box plus its room range, for train-motion diagnostics and
      * edge-relative hop sizing. Vanilla types only, so the seam compiles on every loader.
      *

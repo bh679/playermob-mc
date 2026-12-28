@@ -1,0 +1,52 @@
+package games.brennan.playermob.entity.goal;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Climbing out of a hole in the floor. Dungeon Train: track surface 77, box floor 78, deck surface 79. */
+class DeckHoleEscapeTest {
+
+    private static final double TRAIN_SPEED = 0.1;
+
+    private static AABB carriage(double minY) {
+        return new AABB(0.0, minY, 0.0, 37.0, 85.0, 7.0);
+    }
+
+    @Test
+    void theTrackIsTooDeepToHopFromHoweverTheBoxWobbles() {
+        for (double minY : new double[] {77.986, 77.99, 78.0, 78.01}) {
+            assertFalse(DeckHoleEscape.isWithinHop(77.0, carriage(minY)), "on the track, minY=" + minY);
+            assertTrue(DeckHoleEscape.isWithinHop(78.0, carriage(minY)), "on one block, minY=" + minY);
+            assertTrue(DeckHoleEscape.isWithinHop(77.94, carriage(minY)), "sunk into the block, minY=" + minY);
+        }
+    }
+
+    @Test
+    void theBlockGoesInTheCellTheMobJumpedFrom() {
+        assertEquals(new BlockPos(100, 77, 3),
+                DeckHoleEscape.landingCell(new Vec3(100.5, 78.2, 3.5), 77.0, 0.0));
+        assertEquals(new BlockPos(100, 77, 3),
+                DeckHoleEscape.landingCell(new Vec3(100.5, 78.2, 3.5), 76.94, 0.0), "sunk into the track");
+    }
+
+    @Test
+    void theBlockGoesWhereTheTrainWillHaveCarriedTheMob() {
+        Vec3 nearTheEdge = new Vec3(100.8, 78.2, 3.5);
+        assertEquals(101, DeckHoleEscape.landingCell(nearTheEdge, 77.0, TRAIN_SPEED).getX());
+        assertEquals(100, DeckHoleEscape.landingCell(nearTheEdge, 77.0, -TRAIN_SPEED).getX());
+    }
+
+    @Test
+    void theShuffleIsCappedAndNeverOvershoots() {
+        assertEquals(0.0, DeckHoleEscape.shuffleSpeed(0.0));
+        assertTrue(DeckHoleEscape.shuffleSpeed(3.0) < 0.2);
+        assertTrue(DeckHoleEscape.shuffleSpeed(0.1) <= 0.1);
+        assertEquals(-DeckHoleEscape.shuffleSpeed(0.5), DeckHoleEscape.shuffleSpeed(-0.5));
+    }
+}
