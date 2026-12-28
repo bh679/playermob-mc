@@ -435,6 +435,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private int wedgedOnBedTicks = 0;              // ticks continuously stuck on the bed; resets only on leaving it / stepping off
     private int waitingTicks = 0;                  // consecutive ticks held beside the deck waiting for an opening
     private Vec3 leapTarget;                       // deck point being leapt at, moving with the train; null = not leaping
+    private boolean leapAwayFromHole;              // keep going on landing until clear of the hole's edge
     private int leapTicks = 0;                     // ticks since the leap was launched
     private boolean buildHigher = false;           // waited level with the deck in vain: go up over the railings
     private int towerPlacements = 0;               // blocks placed while TOWERING (excludes the step off the bed)
@@ -2173,6 +2174,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private void startLeap(Vec3 spot) {
         leapTarget = spot;
         leapTicks = 0;
+        leapAwayFromHole = false;
         mob.getNavigation().stop();
         mob.getLookControl().setLookAt(spot.x, spot.y, spot.z);
         mob.setDeltaMovement(
@@ -2207,6 +2209,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             trace("HOLE leap from=({},{},{}) to=({},{},{})", f(mob.getX()), f(mob.getY()), f(mob.getZ()),
                     f(deckPoint.x), f(deckPoint.y), f(deckPoint.z));
             startLeap(deckPoint);
+            leapAwayFromHole = true;
             markProgress();
         }
     }
@@ -2218,7 +2221,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      */
     private void tickLeap() {
         leapTicks++;
-        boolean landed = leapTicks >= BoardingLeap.MIN_AIRBORNE_TICKS && mob.onGround();
+        boolean landed = leapTicks >= BoardingLeap.MIN_AIRBORNE_TICKS && mob.onGround()
+                && (!leapAwayFromHole || BoardingLeap.isOver(mob.position(), leapTarget));
         if (landed || leapTicks > BoardingLeap.FLIGHT_TIMEOUT_TICKS) {
             trace("BOARD landed={} aboard={} after {} ticks pos=({},{},{}) aim=({},{})", landed,
                     isAboard(target.worldBox()), leapTicks, f(mob.getX()), f(mob.getY()), f(mob.getZ()),
