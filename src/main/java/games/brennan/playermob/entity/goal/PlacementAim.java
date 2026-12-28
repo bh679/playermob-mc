@@ -118,7 +118,7 @@ public final class PlacementAim {
             return;
         }
         Vec3 look = steadyWhenVertical(mob.getEyePosition(), spot.get(), mob.getYHeadRot());
-        mob.getLookControl().setLookAt(look.x, look.y, look.z, TURN_SPEED, TURN_SPEED);
+        mob.getLookControl().setLookAt(look.x, look.y, look.z, TURN_SPEED, pitchLimit(mob.getXRot()));
         // A walking mob's head can't turn far from its body, so bring the body round as well.
         Vec3 to = look.subtract(mob.getEyePosition());
         float yaw = (float) (Math.toDegrees(Math.atan2(to.z, to.x)) - 90.0);
@@ -144,6 +144,15 @@ public final class PlacementAim {
     }
 
     // ---- Pure maths, unit-tested ------------------------------------------
+
+    /**
+     * The up/down limit to give the look control this tick. It levels the head before every turn, so its
+     * "speed" is really the furthest the head can tilt from level: the default 40 never reaches the mob's
+     * own feet. Growing it from the current tilt gives a turn at {@link #TURN_SPEED} all the way down.
+     */
+    static float pitchLimit(float currentPitch) {
+        return Math.min(90.0F, Math.abs(currentPitch) + TURN_SPEED);
+    }
 
     /** Ticks in a row the head has been on the spot. A missed tick starts the count again. */
     static int settle(int before, boolean onSpot, boolean consecutive) {

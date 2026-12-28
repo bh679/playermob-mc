@@ -51,6 +51,16 @@ class PlacementAimTest {
     }
 
     @Test
+    void theHeadCanTiltAllTheWayDown() {
+        float pitch = 0.0F;
+        for (int tick = 0; tick < 3; tick++) {
+            pitch = Math.min(90.0F, PlacementAim.pitchLimit(pitch));   // vanilla levels the head, then tilts this far
+        }
+        assertEquals(90.0F, pitch);
+        assertEquals(40.0F, PlacementAim.pitchLimit(0.0F), "but not in one snap");
+    }
+
+    @Test
     void clicksTheSharedFace() {
         BlockPos cell = new BlockPos(3, 64, 5);
         assertEquals(new Vec3(3.5, 64.0, 5.5), PlacementAim.clickPoint(cell, Direction.DOWN));
