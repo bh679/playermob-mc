@@ -67,6 +67,8 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
     private final double sprintSpeed;
     private final GapLeap leap = new GapLeap("flee"); // shared cross-gap hop, used when cornered on a train
 
+    private final FallenOffCheck inFloorHole;   // nowhere to run to in there: climb out first
+
     private Phase phase = Phase.FLEE;
     private LivingEntity threat;
     private int hideTicksLeft;
@@ -83,6 +85,7 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
         this.detectRange = fleeDistance + DETECT_RANGE_BONUS;
         this.walkSpeed = walkSpeed;
         this.sprintSpeed = sprintSpeed;
+        this.inFloorHole = new FallenOffCheck(() -> mob.tickCount, () -> TrainRecoveryGoal.isInFloorHole(mob));
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -107,7 +110,7 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
             return false;
         }
         LivingEntity candidate = mob.nearestWhereReaction(Reaction.FLEE, detectRange);
-        if (candidate == null) return false;
+        if (candidate == null || inFloorHole.mustReboard()) return false;
         // On a Creaking: an aggressive mob goes for its heart (CreakingHuntGoal); on a train a timid one
         // gets past it instead of running back down the train (CreakingPassGoal).
         if (CreakingHuntGoal.wouldHunt(mob, candidate) || CreakingPassGoal.wouldPass(mob, candidate)) return false;
@@ -133,7 +136,7 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
             if (!mob.isAlive() || mob.isDeadOrDying()) return false;
             return !leap.isLaunched() || leap.flightTicks() <= GapLeap.FLIGHT_TIMEOUT_TICKS;
         }
-        if (threat == null || !threat.isAlive()) return false;
+        if (threat == null || !threat.isAlive() || inFloorHole.mustReboard()) return false;
         if (mob.reactionToward(threat) != Reaction.FLEE) return false;
         if (CreakingHuntGoal.wouldHunt(mob, threat) || CreakingPassGoal.wouldPass(mob, threat)) return false;
         if (mob.distanceTo(threat) > detectRange + 4.0) return false;

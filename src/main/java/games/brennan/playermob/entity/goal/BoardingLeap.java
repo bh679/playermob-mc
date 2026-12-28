@@ -42,6 +42,9 @@ public final class BoardingLeap {
     /** Upward speed that clears 1.5 blocks, to place a block above a slab the mob stands on. */
     static final double JUMP_FROM_SLAB = 0.48;
 
+    /** From the middle of a block: near enough that the mob's middle is well inside it. */
+    private static final double LANDED_DISTANCE = 0.35;
+
     private BoardingLeap() {}
 
     /** Block Y of the feet of a mob standing on the deck. */
@@ -81,5 +84,10 @@ public final class BoardingLeap {
         double distance = Math.hypot(target.x - from.x, target.z - from.z);
         return GapLeap.launchVelocity(from, target, Math.min(GapLeap.SPRINT_SPEED, distance), vy)
                 .add(trainSpeedX, 0.0, 0.0);
+    }
+
+    /** True if {@code from} is over {@code target}, not just touching the edge of the block it is on. Pure. */
+    static boolean isOver(Vec3 from, Vec3 target) {
+        return Math.hypot(target.x - from.x, target.z - from.z) <= LANDED_DISTANCE;
     }
 }

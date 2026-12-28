@@ -437,6 +437,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private int wedgedOnBedTicks = 0;              // ticks continuously stuck on the bed; resets only on leaving it / stepping off
     private int waitingTicks = 0;                  // consecutive ticks held beside the deck waiting for an opening
     private Vec3 leapTarget;                       // deck point being leapt at, moving with the train; null = not leaping
+    private boolean leapAwayFromHole;              // keep going on landing until clear of the hole's edge
     private int leapTicks = 0;                     // ticks since the leap was launched
     private Vec3 stepInTarget;                     // middle of the deck, being walked to after a landing; null = not
     private int stepInTicks = 0;                   // ticks spent walking there
@@ -476,7 +477,10 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private boolean climbingBank = false;  // building up on the spot to get over a bank it can't dig
     private Vec3 hopTarget;                // where it is hopping to, up the last block of a bank; null if it isn't
 
+    private final DeckHoleEscape holeEscape;
+
     public TrainRecoveryGoal(PlayerMobEntity mob, double moveSpeed) {
+        this.holeEscape = new DeckHoleEscape(mob, new HoleRecovery());
         this.mob = mob;
         this.moveSpeed = moveSpeed;
         // MOVE + LOOK only — deliberately NOT JUMP. FloatGoal (priority 0) holds JUMP,
@@ -578,6 +582,12 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         return t;
     }
 
+    /** Whether {@code mob} is down in a hole in a carriage's floor, where all it can do is climb out. */
+    static boolean isInFloorHole(PlayerMobEntity mob) {
+        TrainEnvironment.ReboardTarget t = fallenFrom(mob);
+        return t != null && TrainConfinement.holeExit(mob, t.worldBox()) != null;
+    }
+
     /**
      * Whether a mob last on a train {@code ticksSinceOnTrain} ago may start recovering at all: only one
      * that was on it recently, and only if mobs may change blocks (recovery places and gathers them;
@@ -605,8 +615,9 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // the ride margin beside it, which used to end recovery at track height before the
         // mob could finish towering up and drop in.
         // Not mid-leap: the footprint starts at the deck's edge, and stopping there drops the mob on it.
+        // Nor on the way up in a hole in the floor, which is over the deck's footprint too.
         // Nor while walking in from the landing: the ends of a group are ledges, easy to be pushed off.
-        if (leapTarget == null && stepInTarget == null && isAboard(t.worldBox())) return false;
+        if (leapTarget == null && stepInTarget == null && !holeEscape.isInHole() && isAboard(t.worldBox())) return false;
         missTicks = 0;
         this.target = t;
         return true;
@@ -628,6 +639,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         wedgedOnBedTicks = 0;
         waitingTicks = 0;
         leapTarget = null;
+        leapAwayFromHole = false;
+        holeEscape.reset();
         stepInTarget = null;
         diggingBank = false;
         climbingBank = false;
@@ -688,11 +701,14 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         mob.setBoarding(false);
         shorePoint = null;
         climbRoute = null;
+        holeEscape.reset();
         clearSwimPosture();   // vanilla never clears these for a Mob — see applySwimPosture
         swimStopTick = mob.tickCount;   // links a quick restart to this attempt's re-entry budget
         phase = Phase.IDLE;
         phaseTicks = 0;
-        cooldown = POST_COOLDOWN_TICKS;
+        // A mob that climbed out of a hole is beside it, and may step straight back in: be ready at once, or
+        // it wanders off along the track under the train.
+        cooldown = leapAwayFromHole ? 0 : POST_COOLDOWN_TICKS;
         mob.setRecovering(false);   // recovery ended (aboard or abandoned) — combat may resume
     }
 
@@ -733,6 +749,10 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
         if (stepInTarget != null) {
             tickStepIn();
+            return;
+        }
+        // In a hole in the floor there is no side to walk off to: climb out before anything else.
+        if (!isAfloat() && holeEscape.tick(tbox, driftPerTickX)) {
             return;
         }
         // Being afloat trumps every other early-out below — but NOT the carriage-drift bookkeeping
@@ -2256,19 +2276,88 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             return false;
         }
         double distance = Math.hypot(spot.x - mob.getX(), spot.z - mob.getZ());
-        leapTarget = spot;
-        leapTicks = 0;
-        mob.setBoarding(true);
-        mob.getNavigation().stop();
-        mob.getLookControl().setLookAt(spot.x, spot.y, spot.z);
-        mob.setDeltaMovement(
-                BoardingLeap.flightVelocity(mob.position(), spot, driftPerTickX, GapLeap.LAUNCH_UP));
+        startLeap(spot);
         trace("BOARD leap from=({},{}) box=[{}..{}] spot=({},{},{}) mobY={} distance={} drift={}/tick phase={}",
                 f(mob.getX()), f(mob.getZ()), f(box.minX), f(box.maxX),
                 f(spot.x), f(spot.y), f(spot.z), f(mob.getY()), f(distance),
                 f(driftPerTickX), phase);
         markProgress();
         return true;
+    }
+
+    private void startLeap(Vec3 spot) {
+        leapTarget = spot;
+        leapTicks = 0;
+        leapAwayFromHole = false;
+        mob.setBoarding(true);
+        mob.getNavigation().stop();
+        mob.getLookControl().setLookAt(spot.x, spot.y, spot.z);
+        mob.setDeltaMovement(
+                BoardingLeap.flightVelocity(mob.position(), spot, driftPerTickX, GapLeap.LAUNCH_UP));
+    }
+
+    /** What {@link DeckHoleEscape} uses of this goal. */
+    private final class HoleRecovery implements DeckHoleEscape.Recovery {
+        @Override
+        public int blockSlot() {
+            return bridgeBlockSlot();
+        }
+
+        @Override
+        public void grantBlocks() {
+            grantRecoveryPlanks("in a hole in the deck");
+        }
+
+        @Override
+        public boolean place(BlockPos pos, int slot) {
+            boolean done = tryPlaceBridgeBlock(pos, slot);
+            if (done) {
+                placementsUsed++;
+                markProgress();
+            }
+            trace("HOLE place @{} done={} mobY={}", pos, done, f(mob.getY()));
+            return done;
+        }
+
+        @Override
+        public int waitTicks() {
+            return placeIntervalTicks();
+        }
+
+        @Override
+        public int rollLateTicks() {
+            return mob.reactRoll(ReactionChannel.BUILDING, 0, DeckHoleEscape.MAX_LATE_TICKS);
+        }
+
+        @Override
+        public void onTry() {
+            markProgress();   // a slow builder may need several: that is not being stuck
+            trace("HOLE try building={} wait={}", mob.reactionSpeed(ReactionChannel.BUILDING), waitTicks());
+        }
+
+        @Override
+        public void onMiss() {
+            trace("HOLE miss, mobY={}", f(mob.getY()));
+        }
+
+        @Override
+        public void takeBack(BlockPos pos) {
+            if (!(mob.level() instanceof ServerLevel level) || !level.isLoaded(pos) || !mobGriefingOn()) return;
+            BlockState state = level.getBlockState(pos);
+            ItemStack block = new ItemStack(state.getBlock());
+            if (!BlockSourcePolicy.isBridgeBlock(block)) return;   // no longer what was put there
+            level.destroyBlock(pos, false);
+            mob.getInventory().addItem(block);
+        }
+
+        @Override
+        public void leapTo(Vec3 deckPoint) {
+            trace("HOLE leap from=({},{},{}) to=({},{},{})", f(mob.getX()), f(mob.getY()), f(mob.getZ()),
+                    f(deckPoint.x), f(deckPoint.y), f(deckPoint.z));
+            startLeap(deckPoint);
+            leapAwayFromHole = true;
+            markProgress();
+        }
     }
 
     /**
@@ -2278,7 +2367,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      */
     private void tickLeap() {
         leapTicks++;
-        boolean landed = leapTicks >= BoardingLeap.MIN_AIRBORNE_TICKS && mob.onGround();
+        boolean landed = leapTicks >= BoardingLeap.MIN_AIRBORNE_TICKS && mob.onGround()
+                && (!leapAwayFromHole || BoardingLeap.isOver(mob.position(), leapTarget));
         if (landed || leapTicks > BoardingLeap.FLIGHT_TIMEOUT_TICKS) {
             trace("BOARD landed={} aboard={} after {} ticks pos=({},{},{}) aim=({},{})", landed,
                     isAboard(target.worldBox()), leapTicks, f(mob.getX()), f(mob.getY()), f(mob.getZ()),

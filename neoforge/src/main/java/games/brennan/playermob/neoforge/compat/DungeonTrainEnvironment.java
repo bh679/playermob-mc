@@ -69,6 +69,7 @@ import org.joml.Vector3dc;
 import org.joml.primitives.AABBdc;
 import org.slf4j.Logger;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -376,6 +377,160 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         return true;
     }
 
+    /** Columns each way along the train to look for the edge of a hole in the floor. */
+    private static final int HOLE_SCAN_LENGTH = 9;
+    /** The same across it. */
+    private static final int HOLE_SCAN_WIDTH = 5;
+    /** Columns from the deck to jump from: near enough to leap across. */
+    private static final int HOLE_REACH = 2;
+    /** Half a block and half a mob, and a little for the block going down ahead of its owner. */
+    private static final double TAKEN_DISTANCE = 0.95;
+    /** A mob on a moving train sinks into what it stands on by up to 0.1. */
+    private static final double SINK_DEPTH = 0.15;
+    /** Deepest below the deck's surface a mob in a hole stands: on the track, two blocks down. */
+    private static final double HOLE_DEPTH = 2.75;
+
+    @Override
+    public TrainEnvironment.HoleExit holeExit(Entity self, AABB carriageWorldBox) {
+        if (!(self.level() instanceof ServerLevel level)) {
+            return null;
+        }
+        double mx = self.getX();
+        double mz = self.getZ();
+        // Cheap checks first: this runs every tick of every recovery.
+        // Rounded: minY wobbles around a whole block. For the same reason the carriage is sampled half a
+        // block up, never on the boundary, where a carriage at 78.00004 reads one cell too low.
+        int floorY = (int) Math.round(carriageWorldBox.minY);
+        double depth = floorY + 1 - self.getY();
+        if (depth < 0.05 || depth > HOLE_DEPTH
+                || mx < carriageWorldBox.minX || mx > carriageWorldBox.maxX
+                || mz < carriageWorldBox.minZ || mz > carriageWorldBox.maxZ) {
+            if (logsHoleScan(self)) {
+                LOGGER.info("[HoleScan #{}] not under the train: pos={} box={}", self.getId(), self.position(), carriageWorldBox);
+            }
+            return null;
+        }
+        Trains.Carriage c = nearestCarriageHandle(level, mx, self.getY(), mz);
+        AABBdc bb = c == null ? null : c.ship().worldAABB();
+        if (bb == null) {
+            return null;
+        }
+        ManagedShip ship = c.ship();
+        // Columns of the carriage's own grid, which slides through the world's along X.
+        double gridX = bb.minX() + Mth.floor(mx - bb.minX()) + 0.5;
+        double gridZ = Math.round(bb.minZ()) + Mth.floor(mz - Math.round(bb.minZ())) + 0.5;
+        // The nearest open track with deck in reach, not just the way out from where the mob stands: a blast
+        // clears more floor than a leap covers, and leaves bits of wall that shut a corner of the hole off.
+        List<Entity> ahead = aheadInHole(self, level, carriageWorldBox, floorY);
+        double half = self.getBbWidth() / 2.0;
+        if (isOnBlockInHole(self, ship, level, floorY)) {
+            // Up on its block already, so the way out is from right here. The search below would skip this
+            // spot, as its track is taken now, and send the mob leaping along a path checked for another.
+            Vec3 fromHere = deckInReach(ship, level, bb, gridX, gridZ, mx, floorY, mz, half);
+            if (fromHere != null) {
+                return new TrainEnvironment.HoleExit(fromHere, mx, mz);
+            }
+        }
+        Vec3 deck = null;
+        Vec3 place = null;
+        double placeCost = Double.MAX_VALUE;
+        for (int dx = -HOLE_SCAN_LENGTH; dx <= HOLE_SCAN_LENGTH; dx++) {
+            for (int dz = -HOLE_SCAN_WIDTH; dz <= HOLE_SCAN_WIDTH; dz++) {
+                double wx = gridX + dx;
+                double wz = gridZ + dz;
+                double cost = Math.hypot(wx - mx, wz - mz);
+                if (cost >= placeCost || !isInside(bb, wx, wz) || !isOpenOverTrack(ship, level, wx, floorY, wz)
+                        || isTaken(ahead, wx, wz)) {
+                    continue;
+                }
+                Vec3 spot = deckInReach(ship, level, bb, wx, wz, wx, floorY, wz, half);
+                if (spot != null) {
+                    placeCost = cost;
+                    place = new Vec3(wx, floorY, wz);
+                    deck = spot;
+                }
+            }
+        }
+        if (logsHoleScan(self)) {
+            LOGGER.info("[HoleScan #{}] pos={} box={} deck={} place={}", self.getId(), self.position(),
+                    carriageWorldBox, deck, place);
+        }
+        return deck == null || place == null ? null : new TrainEnvironment.HoleExit(deck, place.x, place.z);
+    }
+
+    /** True if the mob is level with the top of a full block on the track, with no carriage floor above it. */
+    private static boolean isOnBlockInHole(Entity self, ManagedShip ship, ServerLevel level, int floorY) {
+        BlockPos under = BlockPos.containing(self.getX(), floorY - 1, self.getZ());
+        return self.getY() >= floorY - SINK_DEPTH
+                && level.getBlockState(under).isFaceSturdy(level, under, Direction.UP)
+                && shipPassable(ship, level, self.getX(), floorY + 0.5, self.getZ());
+    }
+
+    /**
+     * The nearest deck a mob on a block at {@code (fromX, fromZ)} can leap to, or null. {@code gridX} and
+     * {@code gridZ} are the middle of the carriage column that point is in.
+     */
+    private static Vec3 deckInReach(ManagedShip ship, ServerLevel level, AABBdc bb, double gridX, double gridZ,
+                                    double fromX, int floorY, double fromZ, double halfWidth) {
+        Vec3 deck = null;
+        double deckCost = Double.MAX_VALUE;
+        for (int dx = -HOLE_REACH; dx <= HOLE_REACH; dx++) {
+            for (int dz = -HOLE_REACH; dz <= HOLE_REACH; dz++) {
+                double wx = gridX + dx;
+                double wz = gridZ + dz;
+                double cost = Math.hypot(wx - fromX, wz - fromZ);
+                if (cost < deckCost && isInside(bb, wx, wz) && isDeckBeside(ship, level, wx, floorY, wz)
+                        && corridorClear(ship, level, fromX, fromZ, wx, wz, floorY + 1.5, 2, halfWidth)) {
+                    deckCost = cost;
+                    deck = new Vec3(wx, floorY + 1.0, wz);
+                }
+            }
+        }
+        return deck;
+    }
+
+    /**
+     * Everything down there that {@code self} gives way to. A block can't go where something stands, and mobs
+     * keeping pace with the train on the same spot would block each other for good; of two player mobs, the
+     * one with the lower id stays.
+     */
+    private static List<Entity> aheadInHole(Entity self, ServerLevel level, AABB box, int floorY) {
+        AABB under = new AABB(Math.max(box.minX, self.getX() - HOLE_SCAN_LENGTH), floorY - 2.0, box.minZ,
+                Math.min(box.maxX, self.getX() + HOLE_SCAN_LENGTH), floorY, box.maxZ);
+        return level.getEntities(self, under, e -> e.blocksBuilding && e.isAlive()
+                && !(e instanceof PlayerMobEntity && e.getId() > self.getId()));
+    }
+
+    /** True if one of {@code others} is close enough to be in the way of a block in this column. */
+    private static boolean isTaken(List<Entity> others, double wx, double wz) {
+        for (Entity e : others) {
+            if (Math.abs(e.getX() - wx) < TAKEN_DISTANCE && Math.abs(e.getZ() - wz) < TAKEN_DISTANCE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean logsHoleScan(Entity self) {
+        return PlayerMobConfig.debugSpawnLog() && self.tickCount % 20 == 0;
+    }
+
+    private static boolean isInside(AABBdc bb, double wx, double wz) {
+        return wx >= bb.minX() && wx <= bb.maxX() && wz >= bb.minZ() && wz <= bb.maxZ();
+    }
+
+    /** True if the carriage has no floor here and the track below has room for a block (rails do not). */
+    private static boolean isOpenOverTrack(ManagedShip ship, ServerLevel level, double wx, int floorY, double wz) {
+        return shipPassable(ship, level, wx, floorY + 0.5, wz)
+            && level.getBlockState(BlockPos.containing(wx, floorY - 1, wz)).canBeReplaced();
+    }
+
+    /** True if a mob can stand on the deck's floor in this column. */
+    private static boolean isDeckBeside(ManagedShip ship, ServerLevel level, double wx, int floorY, double wz) {
+        return shipSolid(ship, level, wx, floorY + 0.5, wz) && !shipTall(ship, level, wx, floorY + 0.5, wz)
+            && columnClear(ship, level, wx, wz, floorY + 1.5, 2);
+    }
+
     /**
      * Feet Y to land if the mob — standing at {@code mobFootY} atop its tower — can drop into
      * the carriage column at world {@code (wx, wz)}: a standable floor near the deck, with the
@@ -436,7 +591,7 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
      * this carriage's own side: past its end is the next carriage, whose walls are not in {@code ship}.
      */
     private static boolean corridorClear(ManagedShip ship, ServerLevel level, double fromX, double fromZ,
-                                         double toX, double toZ, int y, int height, double halfWidth) {
+                                         double toX, double toZ, double y, int height, double halfWidth) {
         double dx = toX - fromX;
         double dz = toZ - fromZ;
         AABBdc bb = ship.worldAABB();
@@ -462,7 +617,7 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
 
     /** {@code height} open cells up from {@code y}, and one more over a railing, for the top of the jump. */
     private static boolean columnClear(ManagedShip ship, ServerLevel level,
-                                       double wx, double wz, int y, int height) {
+                                       double wx, double wz, double y, int height) {
         int needed = shipTall(ship, level, wx, y - 1, wz) ? height + 1 : height;
         for (int up = 0; up < needed; up++) {
             if (shipSolid(ship, level, wx, y + up, wz)) {

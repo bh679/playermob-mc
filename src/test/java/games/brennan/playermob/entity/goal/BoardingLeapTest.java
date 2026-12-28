@@ -120,4 +120,11 @@ class BoardingLeapTest {
         }
         return y;
     }
+
+    @Test
+    void touchingTheEdgeOfTheLandingBlockIsNotBeingOverIt() {
+        Vec3 aim = new Vec3(100.5, 79.0, 3.5);
+        assertTrue(BoardingLeap.isOver(new Vec3(100.8, 79.0, 3.5), aim));
+        assertFalse(BoardingLeap.isOver(new Vec3(101.34, 79.02, 3.5), aim), "only its hitbox is on the block");
+    }
 }
