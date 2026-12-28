@@ -706,6 +706,15 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      */
     private StayAnchor stayAnchor;
 
+    /** Turns this mob's head to a spot before it places a block there. */
+    private final games.brennan.playermob.entity.goal.PlacementAim placementAim =
+        new games.brennan.playermob.entity.goal.PlacementAim(this);
+
+    /** Every goal that places a block goes through this, so the mob is always looking where it places. */
+    public games.brennan.playermob.entity.goal.PlacementAim placementAim() {
+        return this.placementAim;
+    }
+
     /** The mob's stay-near tether, or {@code null} if it roams freely. */
     public StayAnchor getStayAnchor() {
         return this.stayAnchor;
@@ -1622,6 +1631,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     protected void customServerAiStep() {
         super.customServerAiStep();
     //?}
+        placementAim.tick();
         if (naturalGearPending) {
             naturalGearPending = false;
             if (NaturalSpawnGear.active() && level() instanceof ServerLevel serverLevel) {

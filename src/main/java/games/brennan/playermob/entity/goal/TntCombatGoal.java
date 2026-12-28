@@ -73,12 +73,14 @@ public final class TntCombatGoal extends Goal implements DescribableGoal {
      *  it doesn't idle waiting for the fuse, so it keeps bombing/fighting as long as it's clear of its own TNT. */
     private static final double BLAST_SAFE_SQR = 121.0;
     private static final int POST_CYCLE_COOLDOWN = 10;       // brief settle after a completed bomb before re-arming
+    /** Give up on a spot it can't get its eyes on within this. */
+    private static final int AIM_TIMEOUT_TICKS = 40;
     private static final int FAIL_COOLDOWN = 40;             // 2s pause after a failed placement, so we don't thrash
 
     /** Outcome of an ignition attempt. */
-    private enum Outcome { PRIMED, FAILED }
+    private enum Outcome { PRIMED, FAILED, AIMING }
 
-    private enum Phase { APPROACH, FLEE, DONE }
+    private enum Phase { APPROACH, PLACE, IGNITE, FLEE, DONE }
 
     private final PlayerMobEntity mob;
     private final double speed;
@@ -88,6 +90,11 @@ public final class TntCombatGoal extends Goal implements DescribableGoal {
     private int fleeTicks;
     private int fleeRepathTicks;
     private int cooldown;
+    /** Where the TNT is going, or standing once placed; and what was there before it. */
+    private BlockPos tntPos;
+    private BlockState beforeTnt;
+    private BlockPos componentPos;
+    private int aimTicks;
 
     public TntCombatGoal(PlayerMobEntity mob, double speed) {
         this.mob = mob;
@@ -149,6 +156,7 @@ public final class TntCombatGoal extends Goal implements DescribableGoal {
 
     @Override
     public void stop() {
+        takeBackUnlitTnt();
         mob.getNavigation().stop();
         phase = Phase.DONE;
         // Hand the mob back a proper weapon; WeaponAwareAttackGoal re-selects ranged/melee on its next tick.
@@ -164,6 +172,8 @@ public final class TntCombatGoal extends Goal implements DescribableGoal {
     public void tick() {
         switch (phase) {
             case APPROACH -> tickApproach();
+            case PLACE -> tickPlace();
+            case IGNITE -> tickIgnite();
             case FLEE -> tickFlee();
             default -> { /* DONE — canContinueToUse ends the goal next evaluation */ }
         }
@@ -181,53 +191,84 @@ public final class TntCombatGoal extends Goal implements DescribableGoal {
             if (nearLiveTnt()) {
                 // A charge it lit is still cooking right here — clear the blast before laying another.
                 enterFlee();
-            } else if (placeAndIgnite(target)) {
-                enterFlee();
             } else {
-                // Couldn't get a charge down — stand down and let the normal fight goal take over for a beat.
-                phase = Phase.DONE;
-                cooldown = mob.reactTicks(ReactionChannel.BUILDING, FAIL_COOLDOWN);
+                tntPos = findPlacement(target);
+                aimTicks = 0;
+                if (tntPos == null) {
+                    fail();
+                } else {
+                    phase = Phase.PLACE;
+                }
             }
             return;
         }
         if (++walkTicks > WALK_TIMEOUT_TICKS) {
-            phase = Phase.DONE;
-            cooldown = mob.reactTicks(ReactionChannel.BUILDING, FAIL_COOLDOWN);
+            fail();
             return;
         }
         mob.getNavigation().moveTo(target, speed);
     }
 
-    /**
-     * Place a TNT block at a validated spot near {@code target}, then light it with the best igniter.
-     * Consumes one TNT only on a successful light; a failed light rolls the block back. Returns whether
-     * the mob armed a charge (and should now flee).
-     */
-    private boolean placeAndIgnite(LivingEntity target) {
-        Level level = mob.level();
-        Container pack = mob.getInventory();
-        int tntSlot = TntCombatPolicy.firstTntSlot(pack);
-        if (tntSlot < 0) {
-            return false;
-        }
-        BlockPos pos = findPlacement(target);
-        if (pos == null) {
-            return false;
-        }
-        BlockState previous = level.getBlockState(pos);
-        level.setBlock(pos, Blocks.TNT.defaultBlockState(), 3);
+    /** Couldn't get a charge down: stand down and let the normal fight goal take over for a beat. */
+    private void fail() {
+        phase = Phase.DONE;
+        cooldown = mob.reactTicks(ReactionChannel.BUILDING, FAIL_COOLDOWN);
+    }
 
-        Outcome outcome = ignite(pos);
-        if (outcome == Outcome.FAILED) {
-            // Roll back the TNT block if it's still standing (a successful light already turned it to air/primed).
-            if (level.getBlockState(pos).is(Blocks.TNT)) {
-                level.setBlock(pos, previous, 3);
-            }
-            return false;
+    /** Look at the spot picked near the enemy, then put the TNT there. */
+    private void tickPlace() {
+        Level level = mob.level();
+        int tntSlot = TntCombatPolicy.firstTntSlot(mob.getInventory());
+        BlockState here = level.getBlockState(tntPos);
+        if (tntSlot < 0 || !here.canBeReplaced() || ++aimTicks > AIM_TIMEOUT_TICKS) {
+            fail();
+            return;
         }
-        pack.removeItem(tntSlot, 1);
+        if (!mob.placementAim().aimAtCell(tntPos)) {
+            return;
+        }
+        beforeTnt = here;
+        componentPos = null;
+        aimTicks = 0;
+        phase = Phase.IGNITE;
+        mob.getInventory().removeItem(tntSlot, 1);
+        level.setBlock(tntPos, Blocks.TNT.defaultBlockState(), 3);
         mob.swing(InteractionHand.MAIN_HAND);
-        return true;
+        mob.placementAim().placed("tnt");
+    }
+
+    /** Look at the igniter's spot, then light the TNT. An unlit TNT is taken back by {@link #stop}. */
+    private void tickIgnite() {
+        if (!mob.level().getBlockState(tntPos).is(Blocks.TNT)) {
+            beforeTnt = null;                      // already lit, or somebody broke it
+            enterFlee();
+            return;
+        }
+        Outcome outcome = ++aimTicks > AIM_TIMEOUT_TICKS ? Outcome.FAILED : ignite(tntPos);
+        switch (outcome) {
+            case AIMING -> { }
+            case FAILED -> fail();
+            case PRIMED -> {
+                beforeTnt = null;
+                mob.swing(InteractionHand.MAIN_HAND);
+                mob.placementAim().placed("igniter");
+                enterFlee();
+            }
+        }
+    }
+
+    /** Put an unlit TNT back in the pack, so an interrupted bomb never leaves one lying about. */
+    private void takeBackUnlitTnt() {
+        BlockState previous = beforeTnt;
+        beforeTnt = null;
+        if (previous == null || !mob.level().getBlockState(tntPos).is(Blocks.TNT)) {
+            return;
+        }
+        mob.level().setBlock(tntPos, previous, 3);
+        ItemStack leftover = mob.getInventory().addItem(new ItemStack(Blocks.TNT));
+        if (!leftover.isEmpty()) {
+            mob.dropAtLocation(leftover);
+        }
     }
 
     /** Light the TNT at {@code pos} with the mob's best igniter, dispatched by strategy. */
@@ -259,6 +300,9 @@ public final class TntCombatGoal extends Goal implements DescribableGoal {
      * mob's held weapon and pack bookkeeping are preserved between cycles.
      */
     private Outcome igniteRightClick(BlockPos pos, int packSlot) {
+        if (!mob.placementAim().aimAtBlock(pos)) {
+            return Outcome.AIMING;
+        }
         SimpleContainer pack = mob.getInventory();
         ItemStack stashed = ItemStack.EMPTY;
         boolean swapped = false;
@@ -300,9 +344,15 @@ public final class TntCombatGoal extends Goal implements DescribableGoal {
             return Outcome.FAILED;
         }
         Level level = mob.level();
-        BlockPos spot = componentSpot(tnt);
+        // Keep the spot it is already looking at while that is still free.
+        BlockPos spot = componentPos != null && level.getBlockState(componentPos).canBeReplaced()
+            ? componentPos : componentSpot(tnt);
         if (spot == null) {
             return Outcome.FAILED; // nowhere to seat the component
+        }
+        componentPos = spot;
+        if (!mob.placementAim().aimAtCell(spot)) {
+            return Outcome.AIMING;
         }
         level.setBlock(spot, state, 3); // flag 3 → neighbour-notify: the powered component primes the adjacent TNT
         mob.getInventory().removeItem(packSlot, 1);

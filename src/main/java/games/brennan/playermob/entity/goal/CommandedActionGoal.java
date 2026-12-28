@@ -371,7 +371,13 @@ public final class CommandedActionGoal extends Goal implements DescribableGoal {
     }
 
     private void doUse() {
+        LivingEntity target = order.targetEntity();
+        if (target != null ? !mob.placementAim().aimAt(() -> target.getBoundingBox().getCenter())
+                : order.targetPos() != null && !mob.placementAim().aimAtBlock(order.targetPos())) {
+            return;
+        }
         CommandedUse.perform(mob, order.item(), order.targetEntity(), order.targetPos());
+        mob.placementAim().placed("use");
         phase = Phase.DONE;
     }
 
@@ -382,8 +388,12 @@ public final class CommandedActionGoal extends Goal implements DescribableGoal {
                 ? placePosNear(order.targetEntity())
                 : order.targetPos();
             if (pos != null) {
+                if (!mob.placementAim().aimAtCell(pos)) {
+                    return;
+                }
                 mob.level().setBlock(pos, order.blockState(), 3); // flag 3 = update + notify neighbours
                 mob.swing(InteractionHand.MAIN_HAND);
+                mob.placementAim().placed("order");
             }
         }
         phase = Phase.DONE;
