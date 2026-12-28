@@ -17,6 +17,9 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>The block stays where it is while the train moves on, so the mob keeps pace with the train in the air,
  * the block goes where the mob will come down, and the leap follows on the tick it lands.</p>
+ *
+ * <p>The mob's building speed sets the pace: how long it waits before each try, and how late in the jump the
+ * block goes down. Too late and it misses, lands back on the track, and tries again.</p>
  */
 final class DeckHoleEscape {
 
@@ -30,6 +33,18 @@ final class DeckHoleEscape {
 
         boolean place(BlockPos pos, int slot);
 
+        /** Ticks this mob waits on the ground before each try. */
+        int waitTicks();
+
+        /** Ticks past the top of this jump that the mob gets its block down: see {@link #MAX_LATE_TICKS}. */
+        int rollLateTicks();
+
+        /** The mob is jumping for another try. */
+        void onTry();
+
+        /** The mob came down without having put its block under it. */
+        void onMiss();
+
         /** Pick the placed block up again: left on the track, it stops the next mob, and the train runs over it. */
         void takeBack(BlockPos pos);
 
@@ -37,7 +52,15 @@ final class DeckHoleEscape {
         void leapTo(Vec3 deckPoint);
     }
 
-    /** Ticks in the hole before the first jump: the train's speed has to be measured first. */
+    /**
+     * Latest a mob may be with its block. The block fits under it for about {@value #PLACE_WINDOW_TICKS} ticks
+     * at the top of a jump, so the last rolls miss.
+     */
+    static final int MAX_LATE_TICKS = 5;
+    static final int PLACE_WINDOW_TICKS = 4;
+    /** Rising no faster than this is the top of the jump. */
+    private static final double TOP_OF_JUMP_SPEED = 0.01;
+    /** Ticks in the hole before the first jump, however fast the mob: the train's speed has to be measured. */
     static final int SETTLE_TICKS = 10;
     /** Ticks to stay with one row before looking again, in case something is in the way. */
     static final int ROW_TICKS = 40;
@@ -65,6 +88,9 @@ final class DeckHoleEscape {
     private double rowZ = Double.NaN;
     private int ticksOnRow;
     private boolean jumping;
+    /** Ticks on the ground since the last try, and ticks left before this jump's block goes down. */
+    private int waited;
+    private int lateTicks;
     /** The block put down on this jump, until it is picked up again. */
     private BlockPos placedAt;
     /** How far the mob was from its column and row last tick, to tell when it is held up. */
@@ -84,6 +110,7 @@ final class DeckHoleEscape {
         ticksInHole = 0;
         rowZ = Double.NaN;
         jumping = false;
+        waited = 0;
         heldUpTicks = 0;
         oneWayTicks = 0;
         goAcross = true;
@@ -132,15 +159,24 @@ final class DeckHoleEscape {
             recovery.leapTo(exit.deck());
             return;
         }
-        jumping = false;
+        if (jumping) {
+            jumping = false;
+            waited = 0;
+            if (placedAt == null) {
+                recovery.onMiss();
+            }
+        }
+        waited++;
         double vy = mob.getDeltaMovement().y;
-        if (ticksInHole >= SETTLE_TICKS && canJumpOntoBlock(mob.getY(), carriage)
+        if (ticksInHole >= SETTLE_TICKS && waited >= recovery.waitTicks() && canJumpOntoBlock(mob.getY(), carriage)
                 && Math.abs(rowZ - mob.getZ()) <= ROW_TOLERANCE && Math.abs(exit.placeX() - mob.getX()) <= COLUMN_TOLERANCE) {
             if (recovery.blockSlot() < 0) {
                 recovery.grantBlocks();
             } else {
                 takeBlockBack();
                 jumping = true;
+                lateTicks = recovery.rollLateTicks();
+                recovery.onTry();
                 vy = GapLeap.LAUNCH_UP;
             }
         }
@@ -150,7 +186,7 @@ final class DeckHoleEscape {
     private void tickAirborne(HoleExit exit, AABB carriage, double trainSpeedX) {
         double vy = mob.getDeltaMovement().y;
         shuffle(exit, trainSpeedX, vy);
-        if (!jumping || placedAt != null || vy > 0.0) {
+        if (!jumping || placedAt != null || !isPastTop(vy) || lateTicks-- > 0) {
             return;
         }
         BlockPos under = landingCell(mob.position(), carriage, trainSpeedX);
@@ -219,6 +255,11 @@ final class DeckHoleEscape {
      */
     static boolean canJumpOntoBlock(double y, AABB carriage) {
         return BoardingLeap.deckFeetY(carriage) - 1.0 - y <= HOP_HEIGHT;
+    }
+
+    /** True from the top of a jump on, when the block can go under the mob. Pure. */
+    static boolean isPastTop(double vy) {
+        return vy <= TOP_OF_JUMP_SPEED;
     }
 
     /** The cell under the hole, as far along as the train will have carried the mob on landing. Pure. */

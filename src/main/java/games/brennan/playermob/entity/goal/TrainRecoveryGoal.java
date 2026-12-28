@@ -2226,6 +2226,27 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
 
         @Override
+        public int waitTicks() {
+            return placeIntervalTicks();
+        }
+
+        @Override
+        public int rollLateTicks() {
+            return mob.reactRoll(ReactionChannel.BUILDING, 0, DeckHoleEscape.MAX_LATE_TICKS);
+        }
+
+        @Override
+        public void onTry() {
+            markProgress();   // a slow builder may need several: that is not being stuck
+            trace("HOLE try building={} wait={}", mob.reactionSpeed(ReactionChannel.BUILDING), waitTicks());
+        }
+
+        @Override
+        public void onMiss() {
+            trace("HOLE miss, mobY={}", f(mob.getY()));
+        }
+
+        @Override
         public void takeBack(BlockPos pos) {
             if (!(mob.level() instanceof ServerLevel level) || !level.isLoaded(pos) || !mobGriefingOn()) return;
             BlockState state = level.getBlockState(pos);

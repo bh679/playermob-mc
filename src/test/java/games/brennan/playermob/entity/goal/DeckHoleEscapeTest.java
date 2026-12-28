@@ -78,4 +78,23 @@ class DeckHoleEscapeTest {
         assertFalse(DeckHoleEscape.isHeldUp(0.05, 0.1, 0.05, 0.1), "arrived");
         assertFalse(DeckHoleEscape.isHeldUp(-0.42, 0.8, Double.NaN, Double.NaN), "first tick");
     }
+
+    /** A vanilla jump off the track: the block fits for the stated ticks from the top on, so later rolls miss. */
+    @Test
+    void theBlockFitsUnderAJumpForThePlacingWindow() {
+        for (double trackY : new double[] {77.0, 77.1875}) {
+            double y = trackY;
+            double vy = GapLeap.LAUNCH_UP;
+            int fits = 0;
+            for (int tick = 0; tick < 12; tick++) {
+                y += vy;
+                vy = (vy - 0.08) * 0.98;
+                if (DeckHoleEscape.isPastTop(vy) && y >= 78.0) {
+                    fits++;
+                }
+            }
+            assertEquals(DeckHoleEscape.PLACE_WINDOW_TICKS, fits, "from y " + trackY);
+        }
+        assertTrue(DeckHoleEscape.MAX_LATE_TICKS >= DeckHoleEscape.PLACE_WINDOW_TICKS, "some rolls miss");
+    }
 }
