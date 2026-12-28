@@ -575,6 +575,12 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         return t;
     }
 
+    /** Whether {@code mob} is down in a hole in a carriage's floor, where all it can do is climb out. */
+    static boolean isInFloorHole(PlayerMobEntity mob) {
+        TrainEnvironment.ReboardTarget t = fallenFrom(mob);
+        return t != null && TrainConfinement.holeExit(mob, t.worldBox()) != null;
+    }
+
     /**
      * Whether a mob last on a train {@code ticksSinceOnTrain} ago may start recovering at all: only one
      * that was on it recently, and only if mobs may change blocks (recovery places and gathers them;
@@ -602,8 +608,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // the ride margin beside it, which used to end recovery at track height before the
         // mob could finish towering up and drop in.
         // Not mid-leap: the footprint starts at the deck's edge, and stopping there drops the mob on it.
-        // Nor mid-jump in a hole in the floor, which is over the deck's footprint too.
-        if (leapTarget == null && !holeEscape.isJumping() && isAboard(t.worldBox())) return false;
+        // Nor on the way up in a hole in the floor, which is over the deck's footprint too.
+        if (leapTarget == null && !holeEscape.isInHole() && isAboard(t.worldBox())) return false;
         missTicks = 0;
         this.target = t;
         return true;
@@ -680,6 +686,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         leapTarget = null;
         shorePoint = null;
         climbRoute = null;
+        holeEscape.reset();
         clearSwimPosture();   // vanilla never clears these for a Mob — see applySwimPosture
         swimStopTick = mob.tickCount;   // links a quick restart to this attempt's re-entry budget
         phase = Phase.IDLE;
@@ -2202,6 +2209,16 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             }
             trace("HOLE place @{} done={} mobY={}", pos, done, f(mob.getY()));
             return done;
+        }
+
+        @Override
+        public void takeBack(BlockPos pos) {
+            if (!(mob.level() instanceof ServerLevel level) || !level.isLoaded(pos) || !mobGriefingOn()) return;
+            BlockState state = level.getBlockState(pos);
+            ItemStack block = new ItemStack(state.getBlock());
+            if (!BlockSourcePolicy.isBridgeBlock(block)) return;   // no longer what was put there
+            level.destroyBlock(pos, false);
+            mob.getInventory().addItem(block);
         }
 
         @Override

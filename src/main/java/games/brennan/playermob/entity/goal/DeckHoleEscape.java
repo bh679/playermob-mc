@@ -30,6 +30,9 @@ final class DeckHoleEscape {
 
         boolean place(BlockPos pos, int slot);
 
+        /** Pick the placed block up again: left on the track, it stops the next mob, and the train runs over it. */
+        void takeBack(BlockPos pos);
+
         /** Leap at a deck point, which then moves with the train. */
         void leapTo(Vec3 deckPoint);
     }
@@ -44,8 +47,9 @@ final class DeckHoleEscape {
     private static final double SHUFFLE_SPEED = 0.12;
     /** A jump clears 1.25 blocks; a mob on a moving train sinks into what it stands on by up to 0.1. */
     private static final double HOP_HEIGHT = 1.2;
-    /** Ticks from placing the block to standing on it. */
-    private static final double LANDING_TICKS = 3.0;
+    /** Fall per tick near the top of a jump, roughly: how long until the mob stands on the block. */
+    private static final double FALL_PER_TICK = 0.08;
+    private static final double MAX_LANDING_TICKS = 3.0;
 
     private final PlayerMobEntity mob;
     private final Recovery recovery;
@@ -54,7 +58,8 @@ final class DeckHoleEscape {
     private double rowZ = Double.NaN;
     private int ticksOnRow;
     private boolean jumping;
-    private boolean placed;
+    /** The block put down on this jump, until it is picked up again. */
+    private BlockPos placedAt;
 
     DeckHoleEscape(PlayerMobEntity mob, Recovery recovery) {
         this.mob = mob;
@@ -64,15 +69,16 @@ final class DeckHoleEscape {
     void reset() {
         ticksInHole = 0;
         rowZ = Double.NaN;
-        endJump();
+        jumping = false;
+        takeBlockBack();
     }
 
     /**
-     * True while a jump out is under way. The mob is then high enough to be read as back aboard, but it is
-     * still over the hole.
+     * True until the mob leaps for the deck. Part-way up it is high enough to be read as back aboard, but it
+     * is still over the hole.
      */
-    boolean isJumping() {
-        return jumping;
+    boolean isInHole() {
+        return ticksInHole > 0;
     }
 
     /** One tick. True if the mob is in a hole and this moved it; false leaves it to the rest of recovery. */
@@ -100,16 +106,18 @@ final class DeckHoleEscape {
 
     private void tickGrounded(HoleExit exit, AABB carriage, double trainSpeedX) {
         if (isWithinHop(mob.getY(), carriage)) {
-            endJump();
+            jumping = false;
+            ticksInHole = 0;
             recovery.leapTo(exit.deck());
             return;
         }
-        endJump();
+        jumping = false;
         double vy = mob.getDeltaMovement().y;
         if (ticksInHole >= SETTLE_TICKS && canJumpOntoBlock(mob.getY(), carriage) && Math.abs(rowZ - mob.getZ()) <= ROW_TOLERANCE) {
             if (recovery.blockSlot() < 0) {
                 recovery.grantBlocks();
             } else {
+                takeBlockBack();
                 jumping = true;
                 vy = GapLeap.LAUNCH_UP;
             }
@@ -120,13 +128,13 @@ final class DeckHoleEscape {
     private void tickAirborne(HoleExit exit, AABB carriage, double trainSpeedX) {
         double vy = mob.getDeltaMovement().y;
         shuffle(exit, trainSpeedX, vy);
-        if (!isJumping() || placed || vy > 0.0) {
+        if (!jumping || placedAt != null || vy > 0.0) {
             return;
         }
         BlockPos under = landingCell(mob.position(), carriage, trainSpeedX);
         int slot = recovery.blockSlot();
-        if (slot >= 0 && mob.getY() >= under.getY() + 1.0) {
-            placed = recovery.place(under, slot);
+        if (slot >= 0 && mob.getY() >= under.getY() + 1.0 && recovery.place(under, slot)) {
+            placedAt = under;
         }
     }
 
@@ -135,9 +143,11 @@ final class DeckHoleEscape {
                 shuffleSpeed(rowZ - mob.getZ()));
     }
 
-    private void endJump() {
-        jumping = false;
-        placed = false;
+    private void takeBlockBack() {
+        if (placedAt != null) {
+            recovery.takeBack(placedAt);
+            placedAt = null;
+        }
     }
 
     /**
@@ -163,8 +173,9 @@ final class DeckHoleEscape {
 
     /** The cell under the hole, as far along as the train will have carried the mob on landing. Pure. */
     static BlockPos landingCell(Vec3 position, AABB carriage, double trainSpeedX) {
-        return BlockPos.containing(position.x + trainSpeedX * LANDING_TICKS,
-                Math.round(BoardingLeap.deckFeetY(carriage)) - 2.0, position.z);
+        int blockY = BoardingLeap.deckFeetY(carriage) - 2;
+        double ticks = Mth.clamp((position.y - blockY - 1.0) / FALL_PER_TICK, 1.0, MAX_LANDING_TICKS);
+        return BlockPos.containing(position.x + trainSpeedX * ticks, blockY, position.z);
     }
 
     /** Speed toward something {@code offset} blocks away, easing to a stop. Pure. */

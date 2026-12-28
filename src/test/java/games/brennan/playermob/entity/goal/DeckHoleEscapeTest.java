@@ -63,4 +63,10 @@ class DeckHoleEscapeTest {
         assertTrue(DeckHoleEscape.keepsRow(3.5, 1));
         assertFalse(DeckHoleEscape.keepsRow(3.5, DeckHoleEscape.ROW_TICKS + 1));
     }
+
+    @Test
+    void aLateBlockGoesNearerBecauseTheMobLandsSooner() {
+        assertEquals(101, DeckHoleEscape.landingCell(new Vec3(100.8, 78.25, 3.5), carriage(78.0), TRAIN_SPEED).getX());
+        assertEquals(100, DeckHoleEscape.landingCell(new Vec3(100.8, 78.02, 3.5), carriage(78.0), TRAIN_SPEED).getX());
+    }
 }
