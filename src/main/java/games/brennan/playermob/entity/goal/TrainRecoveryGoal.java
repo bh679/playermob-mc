@@ -474,6 +474,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private int toolReadyTick = 0;     // tick the post-tool-swap pause ends
     private boolean diggingBank = false;   // the gather target is in the way to the train, not wanted as a block
     private boolean climbingBank = false;  // building up on the spot to get over a bank it can't dig
+    private Vec3 hopTarget;                // where it is hopping to, up the last block of a bank; null if it isn't
 
     public TrainRecoveryGoal(PlayerMobEntity mob, double moveSpeed) {
         this.mob = mob;
@@ -630,6 +631,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         stepInTarget = null;
         diggingBank = false;
         climbingBank = false;
+        hopTarget = null;
         towerPlacements = 0;
         buildHigher = false;
         buildSpot = null;
@@ -1902,6 +1904,12 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             return;
         }
         climbingBank = false;
+        if (hopTarget != null && !mob.onGround()) {
+            // Keep going forward in mid-hop: building a tower from here would pull it back to its own column.
+            mob.getMoveControl().setWantedPosition(hopTarget.x, hopTarget.y, hopTarget.z, moveSpeed);
+            return;
+        }
+        hopTarget = null;
         if (isHighButOutOfReach(box)) {
             tickWalkOut(slot, box);
             return;
@@ -1987,9 +1995,10 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             markProgress();
         }
         // Aim above a single block left in the way, or the mob walks into it instead of hopping up.
-        double hop = isInTheWay(floor.above()) ? 1.0 : 0.0;
-        mob.getMoveControl().setWantedPosition(
-                floor.getX() + 0.5, floor.getY() + 1.0 + hop, floor.getZ() + 0.5, moveSpeed);
+        boolean hop = isInTheWay(floor.above());
+        Vec3 next = new Vec3(floor.getX() + 0.5, floor.getY() + (hop ? 2.0 : 1.0), floor.getZ() + 0.5);
+        hopTarget = hop ? next : null;
+        mob.getMoveControl().setWantedPosition(next.x, next.y, next.z, moveSpeed);
     }
 
     /**
