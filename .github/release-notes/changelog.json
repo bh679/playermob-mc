@@ -1872,8 +1872,21 @@
       "released_at": null
     },
     {
-      "id": "climb-out-of-floor-holes",
+      "id": "far-stairs",
       "version": "0.159.0",
+      "type": "fix",
+      "title": "Fallen mobs keep going to stairs further away",
+      "summary": "Player mobs that fell off a raised track often picked a staircase or ladder a little way ahead, then gave up on it straight away. They now keep going and climb it.",
+      "highlights": [],
+      "pr": 317,
+      "date": "2026-12-28",
+      "released": false,
+      "released_in": null,
+      "released_at": null
+    },
+    {
+      "id": "climb-out-of-floor-holes",
+      "version": "0.160.0",
       "type": "fix",
       "title": "Player mobs climb out of holes in the train floor",
       "summary": "When a creeper blows a hole in the carriage floor, player mobs that fall in no longer get dragged along underneath. They put a block down, jump up and get back on the deck. Fast builders are out in a moment; slow ones may miss and have to try again.",

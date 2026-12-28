@@ -1,5 +1,6 @@
 package games.brennan.playermob.entity.goal;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import org.junit.jupiter.api.Test;
 
@@ -33,5 +34,22 @@ class ClimbRouteFinderTest {
     void theTopStepBesideTheTrainWinsOverTheOneBehindIt() {
         // The last two steps of a spiral: only the one beside the train is in jumping reach of the deck.
         assertTrue(ClimbRouteFinder.columnCost(7, 0) < ClimbRouteFinder.columnCost(6, 1));
+    }
+
+    /** The carriage group here runs from x=0 to x=37. */
+    @Test
+    void theGapToTheTrainIsMeasuredFromItsNearerEnd() {
+        AABB box = carriage(0.0, 7.0);
+        assertEquals(0.0, ClimbRouteFinder.gapAlongTrack(new BlockPos(1, 79, -1), box), "beside its back end");
+        assertEquals(0.0, ClimbRouteFinder.gapAlongTrack(new BlockPos(36, 79, -1), box), "beside its front end");
+        assertEquals(3.5, ClimbRouteFinder.gapAlongTrack(new BlockPos(40, 79, -1), box), "ahead of it");
+        assertEquals(3.5, ClimbRouteFinder.gapAlongTrack(new BlockPos(-4, 79, -1), box), "behind it");
+    }
+
+    @Test
+    void stairsJustAheadOfALongCarriageGroupAreNear() {
+        // Seen in game: the middle of this group is 28 blocks from the top, but its front only 10.
+        AABB box = new AABB(7960.6, 78.0, 0.0, 7997.6, 85.0, 7.0);
+        assertEquals(9.9, ClimbRouteFinder.gapAlongTrack(new BlockPos(8007, 79, -1), box), 1.0e-6);
     }
 }
