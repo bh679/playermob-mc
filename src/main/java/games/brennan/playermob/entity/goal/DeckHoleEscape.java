@@ -47,6 +47,11 @@ final class DeckHoleEscape {
     private static final double COLUMN_TOLERANCE = 0.6;
     /** Fastest the mob shuffles inside the hole, on top of the train's speed. */
     private static final double SHUFFLE_SPEED = 0.12;
+    /** Less than this in a tick, relative to the train, is not getting anywhere. */
+    private static final double HELD_UP_DISTANCE = 0.01;
+    private static final int HELD_UP_TICKS = 5;
+    /** Long enough to clear a corner: half a block at {@link #SHUFFLE_SPEED}. */
+    private static final int ONE_WAY_TICKS = 8;
     /** A jump clears 1.25 blocks; a mob on a moving train sinks into what it stands on by up to 0.1. */
     private static final double HOP_HEIGHT = 1.2;
     /** Fall per tick near the top of a jump, roughly: how long until the mob stands on the block. */
@@ -62,6 +67,13 @@ final class DeckHoleEscape {
     private boolean jumping;
     /** The block put down on this jump, until it is picked up again. */
     private BlockPos placedAt;
+    /** How far the mob was from its column and row last tick, to tell when it is held up. */
+    private double lastAlong = Double.NaN;
+    private double lastAcross = Double.NaN;
+    private int heldUpTicks;
+    /** Ticks left of moving one way only, and which way. */
+    private int oneWayTicks;
+    private boolean goAcross = true;
 
     DeckHoleEscape(PlayerMobEntity mob, Recovery recovery) {
         this.mob = mob;
@@ -72,6 +84,11 @@ final class DeckHoleEscape {
         ticksInHole = 0;
         rowZ = Double.NaN;
         jumping = false;
+        heldUpTicks = 0;
+        oneWayTicks = 0;
+        goAcross = true;
+        lastAlong = Double.NaN;
+        lastAcross = Double.NaN;
         takeBlockBack();
     }
 
@@ -107,7 +124,9 @@ final class DeckHoleEscape {
     }
 
     private void tickGrounded(HoleExit exit, AABB carriage, double trainSpeedX) {
-        if (isWithinHop(mob.getY(), carriage)) {
+        boolean inPlace = Math.abs(exit.placeX() - mob.getX()) <= COLUMN_TOLERANCE
+                && Math.abs(exit.placeZ() - mob.getZ()) <= COLUMN_TOLERANCE;
+        if (isWithinHop(mob.getY(), carriage) && inPlace) {   // from anywhere else the way is not known to be clear
             jumping = false;
             ticksInHole = 0;
             recovery.leapTo(exit.deck());
@@ -146,9 +165,26 @@ final class DeckHoleEscape {
         }
     }
 
+    /**
+     * Moves toward the column and row being made for. A corner of floor left by the blast can hold a mob that
+     * pushes both ways at once; it then goes along the train and across it in turn.
+     */
     private void shuffle(HoleExit exit, double trainSpeedX, double vy) {
-        mob.setDeltaMovement(trainSpeedX + shuffleSpeed(exit.placeX() - mob.getX()), vy,
-                shuffleSpeed(rowZ - mob.getZ()));
+        double along = exit.placeX() - mob.getX();
+        double across = rowZ - mob.getZ();
+        heldUpTicks = isHeldUp(along, across, lastAlong, lastAcross) ? heldUpTicks + 1 : 0;
+        lastAlong = along;
+        lastAcross = across;
+        if (oneWayTicks > 0) {
+            oneWayTicks--;
+        } else if (heldUpTicks >= HELD_UP_TICKS) {
+            heldUpTicks = 0;
+            oneWayTicks = ONE_WAY_TICKS;
+            goAcross = !goAcross;
+        }
+        boolean oneWay = oneWayTicks > 0;
+        mob.setDeltaMovement(trainSpeedX + (oneWay && goAcross ? 0.0 : shuffleSpeed(along)), vy,
+                oneWay && !goAcross ? 0.0 : shuffleSpeed(across));
     }
 
     private void takeBlockBack() {
@@ -164,6 +200,12 @@ final class DeckHoleEscape {
      */
     static boolean keepsRow(double rowZ, int ticksOnRow) {
         return !Double.isNaN(rowZ) && ticksOnRow <= ROW_TICKS;
+    }
+
+    /** True if the mob still has some way to go and got no nearer since the last tick. Pure. */
+    static boolean isHeldUp(double along, double across, double lastAlong, double lastAcross) {
+        return Math.max(Math.abs(along), Math.abs(across)) > ROW_TOLERANCE
+                && Math.abs(along - lastAlong) < HELD_UP_DISTANCE && Math.abs(across - lastAcross) < HELD_UP_DISTANCE;
     }
 
     /** True if a mob with its feet at {@code y} can reach the deck in one jump. Pure. */

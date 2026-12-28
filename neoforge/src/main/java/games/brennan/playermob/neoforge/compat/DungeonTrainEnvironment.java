@@ -328,6 +328,8 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
     private static final int HOLE_REACH = 2;
     /** Half a block and half a mob, and a little for the block going down ahead of its owner. */
     private static final double TAKEN_DISTANCE = 0.95;
+    /** A mob on a moving train sinks into what it stands on by up to 0.1. */
+    private static final double SINK_DEPTH = 0.15;
     /** Deepest below the deck's surface a mob in a hole stands: on the track, two blocks down. */
     private static final double HOLE_DEPTH = 2.75;
 
@@ -364,6 +366,14 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         // clears more floor than a leap covers, and leaves bits of wall that shut a corner of the hole off.
         List<Entity> ahead = aheadInHole(self, level, carriageWorldBox, floorY);
         double half = self.getBbWidth() / 2.0;
+        if (isOnBlockInHole(self, ship, level, floorY)) {
+            // Up on its block already, so the way out is from right here. The search below would skip this
+            // spot, as its track is taken now, and send the mob leaping along a path checked for another.
+            Vec3 fromHere = deckInReach(ship, level, bb, gridX, gridZ, mx, floorY, mz, half);
+            if (fromHere != null) {
+                return new TrainEnvironment.HoleExit(fromHere, mx, mz);
+            }
+        }
         Vec3 deck = null;
         Vec3 place = null;
         double placeCost = Double.MAX_VALUE;
@@ -376,7 +386,7 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
                         || isTaken(ahead, wx, wz)) {
                     continue;
                 }
-                Vec3 spot = deckInReach(ship, level, bb, wx, floorY, wz, half);
+                Vec3 spot = deckInReach(ship, level, bb, wx, wz, wx, floorY, wz, half);
                 if (spot != null) {
                     placeCost = cost;
                     place = new Vec3(wx, floorY, wz);
@@ -391,16 +401,27 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         return deck == null || place == null ? null : new TrainEnvironment.HoleExit(deck, place.x, place.z);
     }
 
-    /** The nearest deck a mob on a block in the open column {@code (fromX, fromZ)} can leap to, or null. */
-    private static Vec3 deckInReach(ManagedShip ship, ServerLevel level, AABBdc bb,
+    /** True if the mob is level with the top of a full block on the track, with no carriage floor above it. */
+    private static boolean isOnBlockInHole(Entity self, ManagedShip ship, ServerLevel level, int floorY) {
+        BlockPos under = BlockPos.containing(self.getX(), floorY - 1, self.getZ());
+        return self.getY() >= floorY - SINK_DEPTH
+                && level.getBlockState(under).isFaceSturdy(level, under, Direction.UP)
+                && shipPassable(ship, level, self.getX(), floorY + 0.5, self.getZ());
+    }
+
+    /**
+     * The nearest deck a mob on a block at {@code (fromX, fromZ)} can leap to, or null. {@code gridX} and
+     * {@code gridZ} are the middle of the carriage column that point is in.
+     */
+    private static Vec3 deckInReach(ManagedShip ship, ServerLevel level, AABBdc bb, double gridX, double gridZ,
                                     double fromX, int floorY, double fromZ, double halfWidth) {
         Vec3 deck = null;
         double deckCost = Double.MAX_VALUE;
         for (int dx = -HOLE_REACH; dx <= HOLE_REACH; dx++) {
             for (int dz = -HOLE_REACH; dz <= HOLE_REACH; dz++) {
-                double wx = fromX + dx;
-                double wz = fromZ + dz;
-                double cost = Math.hypot(dx, dz);
+                double wx = gridX + dx;
+                double wz = gridZ + dz;
+                double cost = Math.hypot(wx - fromX, wz - fromZ);
                 if (cost < deckCost && isInside(bb, wx, wz) && isDeckBeside(ship, level, wx, floorY, wz)
                         && corridorClear(ship, level, fromX, fromZ, wx, wz, floorY + 1.5, 2, halfWidth)) {
                     deckCost = cost;

@@ -69,4 +69,13 @@ class DeckHoleEscapeTest {
         assertEquals(101, DeckHoleEscape.landingCell(new Vec3(100.8, 78.25, 3.5), carriage(78.0), TRAIN_SPEED).getX());
         assertEquals(100, DeckHoleEscape.landingCell(new Vec3(100.8, 78.02, 3.5), carriage(78.0), TRAIN_SPEED).getX());
     }
+
+    @Test
+    void heldUpOnlyWhenNoNearerOnEitherAxisWithSomeWayToGo() {
+        assertTrue(DeckHoleEscape.isHeldUp(-0.42, 0.8, -0.42, 0.8));
+        assertFalse(DeckHoleEscape.isHeldUp(-0.30, 0.8, -0.42, 0.8), "moving along");
+        assertFalse(DeckHoleEscape.isHeldUp(-0.42, 0.7, -0.42, 0.8), "moving across");
+        assertFalse(DeckHoleEscape.isHeldUp(0.05, 0.1, 0.05, 0.1), "arrived");
+        assertFalse(DeckHoleEscape.isHeldUp(-0.42, 0.8, Double.NaN, Double.NaN), "first tick");
+    }
 }
