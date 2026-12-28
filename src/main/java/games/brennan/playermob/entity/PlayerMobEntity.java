@@ -41,6 +41,7 @@ import games.brennan.playermob.entity.goal.StayNearGoal;
 import games.brennan.playermob.entity.goal.EndCrystalCombatGoal;
 import games.brennan.playermob.entity.goal.TntCombatGoal;
 import games.brennan.playermob.entity.goal.ReachTargetGoal;
+import games.brennan.playermob.entity.goal.TrainLandingDiag;
 import games.brennan.playermob.entity.goal.TrainMotionDiag;
 import games.brennan.playermob.entity.goal.TrainRecoveryGoal;
 import games.brennan.playermob.entity.goal.WeaponAwareAttackGoal;
@@ -112,6 +113,7 @@ import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.monster.CrossbowAttackMob;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.entity.monster.Enemy;
@@ -940,6 +942,19 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         // wall — so a mob recovering back onto a train can swim toward it / to the
         // nearest shore. FloatGoal (priority 0) keeps it from sinking.
         this.getNavigation().setCanFloat(true);
+    }
+
+    @Override
+    protected PathNavigation createNavigation(Level level) {
+        return new PlayerMobNavigation(this, level);
+    }
+
+    /**
+     * Whether a route may take this mob off the train it rides: only when it was told to go
+     * somewhere (an order, or a place to stay), or is already finding its way back aboard.
+     */
+    boolean mayLeaveTrain() {
+        return isRecovering() || getOrder() != null || getStayAnchor() != null;
     }
 
     /**
@@ -2111,6 +2126,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         } else if (diagWasConfined) {
             TrainMotionDiag.fell(this, diagLastGoals, diagLastGroup);
         }
+        TrainLandingDiag.tick(this, diagLastGoals);
         diagWasConfined = confined;
         if (this.tickCount % TrainMotionDiag.SAMPLE_INTERVAL_TICKS == 0) {
             TrainMotionDiag.sample(this, confined);
