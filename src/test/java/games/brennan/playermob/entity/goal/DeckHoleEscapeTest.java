@@ -56,4 +56,11 @@ class DeckHoleEscapeTest {
         assertTrue(DeckHoleEscape.shuffleSpeed(0.1) <= 0.1);
         assertEquals(-DeckHoleEscape.shuffleSpeed(0.5), DeckHoleEscape.shuffleSpeed(-0.5));
     }
+
+    @Test
+    void theMobStaysWithTheRowItChoseUntilItHasHadLongEnough() {
+        assertFalse(DeckHoleEscape.keepsRow(Double.NaN, 0), "none chosen yet");
+        assertTrue(DeckHoleEscape.keepsRow(3.5, 1));
+        assertFalse(DeckHoleEscape.keepsRow(3.5, DeckHoleEscape.ROW_TICKS + 1));
+    }
 }

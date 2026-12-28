@@ -36,6 +36,8 @@ final class DeckHoleEscape {
 
     /** Ticks in the hole before the first jump: the train's speed has to be measured first. */
     static final int SETTLE_TICKS = 10;
+    /** Ticks to stay with one row before looking again, in case something is in the way. */
+    static final int ROW_TICKS = 40;
     /** Close enough to the middle of the row to place under. */
     private static final double ROW_TOLERANCE = 0.2;
     /** Fastest the mob shuffles inside the hole, on top of the train's speed. */
@@ -48,6 +50,9 @@ final class DeckHoleEscape {
     private final PlayerMobEntity mob;
     private final Recovery recovery;
     private int ticksInHole;
+    /** The row being made for, and for how long. */
+    private double rowZ = Double.NaN;
+    private int ticksOnRow;
     private boolean jumping;
     private boolean placed;
 
@@ -58,6 +63,7 @@ final class DeckHoleEscape {
 
     void reset() {
         ticksInHole = 0;
+        rowZ = Double.NaN;
         endJump();
     }
 
@@ -77,6 +83,11 @@ final class DeckHoleEscape {
             return false;
         }
         ticksInHole++;
+        ticksOnRow++;
+        if (!keepsRow(rowZ, ticksOnRow)) {
+            rowZ = exit.placeZ();
+            ticksOnRow = 0;
+        }
         mob.getNavigation().stop();
         mob.getLookControl().setLookAt(exit.deck().x, exit.deck().y + 1.0, exit.deck().z);
         if (mob.onGround()) {
@@ -95,7 +106,7 @@ final class DeckHoleEscape {
         }
         endJump();
         double vy = mob.getDeltaMovement().y;
-        if (ticksInHole >= SETTLE_TICKS && canJumpOntoBlock(mob.getY(), carriage) && Math.abs(exit.placeZ() - mob.getZ()) <= ROW_TOLERANCE) {
+        if (ticksInHole >= SETTLE_TICKS && canJumpOntoBlock(mob.getY(), carriage) && Math.abs(rowZ - mob.getZ()) <= ROW_TOLERANCE) {
             if (recovery.blockSlot() < 0) {
                 recovery.grantBlocks();
             } else {
@@ -121,12 +132,20 @@ final class DeckHoleEscape {
 
     private void shuffle(HoleExit exit, double trainSpeedX, double vy) {
         mob.setDeltaMovement(trainSpeedX + shuffleSpeed(exit.placeX() - mob.getX()), vy,
-                shuffleSpeed(exit.placeZ() - mob.getZ()));
+                shuffleSpeed(rowZ - mob.getZ()));
     }
 
     private void endJump() {
         jumping = false;
         placed = false;
+    }
+
+    /**
+     * True if the mob should stay with the row it chose. Halfway between two rows the nearest one changes
+     * every tick, and a mob that follows it never moves. Pure.
+     */
+    static boolean keepsRow(double rowZ, int ticksOnRow) {
+        return !Double.isNaN(rowZ) && ticksOnRow <= ROW_TICKS;
     }
 
     /** True if a mob with its feet at {@code y} can reach the deck in one jump. Pure. */
