@@ -16,6 +16,9 @@ Mobs start with no blocks. Before = `main` at 0.157.0. After = 0.157.1, which ha
 Each wave is watched for 50 seconds of game time. An earlier pair of runs lagged badly, so its boarding counts are left out.
 Its drops were 31 of 33 before and 0 of 30 after. Train timing is random.
 
+**Rechecked after merging `main` (PR 315), as 0.158.1:** 0 of 25 dropped, 23 of 24 aboard, 18 still aboard 10 seconds later.
+Unit tests on that code: 1100 pass on each version. All 8 jars build.
+
 ## Nothing else got worse
 
 | Test | Before | After |
