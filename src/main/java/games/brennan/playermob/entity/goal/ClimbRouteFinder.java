@@ -101,6 +101,16 @@ final class ClimbRouteFinder {
         return side < 0 ? (int) Math.round(carriage.minZ) - 1 : (int) Math.round(carriage.maxZ);
     }
 
+    /**
+     * How far (blocks) the train is from passing {@code top}, along the track: 0 while a carriage is beside
+     * it. Measured from the carriage group's nearer end: a group is so long that its front can be level with
+     * a mob while its middle is still far off.
+     */
+    static double gapAlongTrack(BlockPos top, AABB carriage) {
+        double x = top.getX() + 0.5;
+        return Math.max(0.0, Math.max(carriage.minX - x, x - carriage.maxX));
+    }
+
     // ---- Ladders ------------------------------------------------------------
 
     private static ClimbRoute findLadder(ServerLevel level, PlayerMobEntity mob, AABB carriage, int side, int deckFeetY) {
