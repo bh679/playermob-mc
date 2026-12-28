@@ -360,32 +360,25 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         // Columns of the carriage's own grid, which slides through the world's along X.
         double gridX = bb.minX() + Mth.floor(mx - bb.minX()) + 0.5;
         double gridZ = Math.round(bb.minZ()) + Mth.floor(mz - Math.round(bb.minZ())) + 0.5;
-        // Nearest deck first, then the nearest track from where that deck is in reach: a blast can clear
-        // more floor than a leap covers, and the mob then has to walk along under it.
+        // The nearest open track with deck in reach, not just the way out from where the mob stands: a blast
+        // clears more floor than a leap covers, and leaves bits of wall that shut a corner of the hole off.
+        double half = self.getBbWidth() / 2.0;
         Vec3 deck = null;
-        double deckCost = Double.MAX_VALUE;
+        Vec3 place = null;
+        double placeCost = Double.MAX_VALUE;
         for (int dx = -HOLE_SCAN_LENGTH; dx <= HOLE_SCAN_LENGTH; dx++) {
             for (int dz = -HOLE_SCAN_WIDTH; dz <= HOLE_SCAN_WIDTH; dz++) {
                 double wx = gridX + dx;
                 double wz = gridZ + dz;
                 double cost = Math.hypot(wx - mx, wz - mz);
-                if (cost < deckCost && isInside(bb, wx, wz) && isDeckBeside(ship, level, wx, floorY, wz)
-                        && corridorClear(ship, level, mx, mz, wx, wz, floorY + 1.5, 2, self.getBbWidth() / 2.0)) {
-                    deckCost = cost;
-                    deck = new Vec3(wx, floorY + 1.0, wz);
+                if (cost >= placeCost || !isInside(bb, wx, wz) || !isOpenOverTrack(ship, level, wx, floorY, wz)) {
+                    continue;
                 }
-            }
-        }
-        Vec3 place = null;
-        double placeCost = Double.MAX_VALUE;
-        for (int dx = -HOLE_REACH; deck != null && dx <= HOLE_REACH; dx++) {
-            for (int dz = -HOLE_REACH; dz <= HOLE_REACH; dz++) {
-                double wx = deck.x + dx;
-                double wz = deck.z + dz;
-                double cost = Math.hypot(wx - mx, wz - mz);
-                if (cost < placeCost && isInside(bb, wx, wz) && isOpenOverTrack(ship, level, wx, floorY, wz)) {
+                Vec3 spot = deckInReach(ship, level, bb, wx, floorY, wz, half);
+                if (spot != null) {
                     placeCost = cost;
                     place = new Vec3(wx, floorY, wz);
+                    deck = spot;
                 }
             }
         }
@@ -394,6 +387,26 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
                     carriageWorldBox, deck, place);
         }
         return deck == null || place == null ? null : new TrainEnvironment.HoleExit(deck, place.x, place.z);
+    }
+
+    /** The nearest deck a mob on a block in the open column {@code (fromX, fromZ)} can leap to, or null. */
+    private static Vec3 deckInReach(ManagedShip ship, ServerLevel level, AABBdc bb,
+                                    double fromX, int floorY, double fromZ, double halfWidth) {
+        Vec3 deck = null;
+        double deckCost = Double.MAX_VALUE;
+        for (int dx = -HOLE_REACH; dx <= HOLE_REACH; dx++) {
+            for (int dz = -HOLE_REACH; dz <= HOLE_REACH; dz++) {
+                double wx = fromX + dx;
+                double wz = fromZ + dz;
+                double cost = Math.hypot(dx, dz);
+                if (cost < deckCost && isInside(bb, wx, wz) && isDeckBeside(ship, level, wx, floorY, wz)
+                        && corridorClear(ship, level, fromX, fromZ, wx, wz, floorY + 1.5, 2, halfWidth)) {
+                    deckCost = cost;
+                    deck = new Vec3(wx, floorY + 1.0, wz);
+                }
+            }
+        }
+        return deck;
     }
 
     private static boolean logsHoleScan(Entity self) {

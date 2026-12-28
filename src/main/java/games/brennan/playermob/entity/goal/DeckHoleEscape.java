@@ -43,6 +43,8 @@ final class DeckHoleEscape {
     static final int ROW_TICKS = 40;
     /** Close enough to the middle of the row to place under. */
     private static final double ROW_TOLERANCE = 0.2;
+    /** The nearest column is never further than half a block; further means it must walk along first. */
+    private static final double COLUMN_TOLERANCE = 0.6;
     /** Fastest the mob shuffles inside the hole, on top of the train's speed. */
     private static final double SHUFFLE_SPEED = 0.12;
     /** A jump clears 1.25 blocks; a mob on a moving train sinks into what it stands on by up to 0.1. */
@@ -113,7 +115,8 @@ final class DeckHoleEscape {
         }
         jumping = false;
         double vy = mob.getDeltaMovement().y;
-        if (ticksInHole >= SETTLE_TICKS && canJumpOntoBlock(mob.getY(), carriage) && Math.abs(rowZ - mob.getZ()) <= ROW_TOLERANCE) {
+        if (ticksInHole >= SETTLE_TICKS && canJumpOntoBlock(mob.getY(), carriage)
+                && Math.abs(rowZ - mob.getZ()) <= ROW_TOLERANCE && Math.abs(exit.placeX() - mob.getX()) <= COLUMN_TOLERANCE) {
             if (recovery.blockSlot() < 0) {
                 recovery.grantBlocks();
             } else {
