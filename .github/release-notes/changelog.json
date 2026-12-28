@@ -1826,8 +1826,21 @@
       "released_at": "2026-12-28T04:46:08Z"
     },
     {
-      "id": "train-stay-on-deck",
+      "id": "fallen-mobs-climb",
       "version": "0.156.0",
+      "type": "fix",
+      "title": "Player mobs climb ladders and stairs back to the train",
+      "summary": "Player mobs that fall off a raised track now use a nearby ladder or staircase to get back up and climb aboard.",
+      "highlights": [],
+      "pr": 313,
+      "date": "2026-12-27",
+      "released": false,
+      "released_in": null,
+      "released_at": null
+    },
+    {
+      "id": "train-stay-on-deck",
+      "version": "0.157.0",
       "type": "fix",
       "title": "Mobs stay on the Dungeon Train",
       "summary": "Mobs riding a moving Dungeon Train often jumped to the next set of carriages, then walked straight off the side. They now stay aboard and head for the carriage door.",
