@@ -85,6 +85,14 @@ public final class TrainConfinement {
         return environment.boardingSpot(self, carriageBox);
     }
 
+    /**
+     * The middle of the deck straight across from {@code self}, or {@code null} if it can't walk there;
+     * see {@link TrainEnvironment#deckMiddle}.
+     */
+    public static Vec3 deckMiddle(Entity self, AABB carriageBox) {
+        return environment.deckMiddle(self, carriageBox);
+    }
+
     // ---- Carriage exploration (behaviour #3) -----------------------------
 
     /** Re-export of {@link TrainEnvironment#NO_CARRIAGE} for AI-side callers. */
