@@ -621,6 +621,8 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * Transient server-only AI state.
      */
     private boolean recovering;
+    /** Step height path searches may assume, or 0 for the mob's own; see {@link #setPathStepHeight}. */
+    private float pathStepHeight = 0.0F;
 
     /**
      * A pending one-off {@link Order} issued by the {@code /playermob order} command,
@@ -2045,6 +2047,19 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      */
     public void setRecovering(boolean recovering) {
         this.recovering = recovering;
+    }
+
+    /**
+     * Lets path searches cross steps up to {@code height} blocks high, until set back to 0. For the search
+     * only: walking still uses the mob's own step height, so set it back before the mob moves.
+     */
+    public void setPathStepHeight(float height) {
+        this.pathStepHeight = height;
+    }
+
+    @Override
+    public float maxUpStep() {
+        return Math.max(super.maxUpStep(), this.pathStepHeight);
     }
 
     /** True while actively climbing back onto a train (see {@link #recovering}). */
