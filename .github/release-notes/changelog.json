@@ -1883,6 +1883,19 @@
       "released": false,
       "released_in": null,
       "released_at": null
+    },
+    {
+      "id": "climb-out-of-floor-holes",
+      "version": "0.160.0",
+      "type": "fix",
+      "title": "Player mobs climb out of holes in the train floor",
+      "summary": "When a creeper blows a hole in the carriage floor, player mobs that fall in no longer get dragged along underneath. They put a block down, jump up and get back on the deck. Fast builders are out in a moment; slow ones may miss and have to try again.",
+      "highlights": [],
+      "pr": 316,
+      "date": "2026-12-28",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
