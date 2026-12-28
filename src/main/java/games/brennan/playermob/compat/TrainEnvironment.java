@@ -229,7 +229,8 @@ public interface TrainEnvironment {
 
     /**
      * The way out if {@code self} is down in a hole in the carriage's floor: below the deck, inside the
-     * train's sides, with the floor above it gone. {@code null} otherwise, and always without a train mod.
+     * train's sides, with an opening in reach along the track. {@code null} otherwise, and always without a
+     * train mod.
      */
     default HoleExit holeExit(Entity self, AABB carriageBox) { return null; }
 

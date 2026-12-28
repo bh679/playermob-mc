@@ -631,6 +631,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         wedgedOnBedTicks = 0;
         waitingTicks = 0;
         leapTarget = null;
+        leapAwayFromHole = false;
         holeEscape.reset();
         towerPlacements = 0;
         buildHigher = false;
@@ -691,7 +692,9 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         swimStopTick = mob.tickCount;   // links a quick restart to this attempt's re-entry budget
         phase = Phase.IDLE;
         phaseTicks = 0;
-        cooldown = POST_COOLDOWN_TICKS;
+        // A mob that climbed out of a hole is beside it, and may step straight back in: be ready at once, or
+        // it wanders off along the track under the train.
+        cooldown = leapAwayFromHole ? 0 : POST_COOLDOWN_TICKS;
         mob.setRecovering(false);   // recovery ended (aboard or abandoned) — combat may resume
     }
 

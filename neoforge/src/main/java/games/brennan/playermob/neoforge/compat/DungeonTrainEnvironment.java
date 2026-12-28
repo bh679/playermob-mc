@@ -350,11 +350,8 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         }
         Trains.Carriage c = nearestCarriageHandle(level, mx, self.getY(), mz);
         AABBdc bb = c == null ? null : c.ship().worldAABB();
-        if (bb == null || shipSolid(c.ship(), level, mx, floorY + 0.5, mz)) {
-            if (logsHoleScan(self)) {
-                LOGGER.info("[HoleScan #{}] under whole floor: pos={} box={}", self.getId(), self.position(), carriageWorldBox);
-            }
-            return null;                                    // the floor above is whole
+        if (bb == null) {
+            return null;
         }
         ManagedShip ship = c.ship();
         // Columns of the carriage's own grid, which slides through the world's along X.
