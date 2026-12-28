@@ -218,6 +218,8 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
     private static final double EDGE_LANDING_COST = 1.5;
     /** Floor needed (blocks) either side of a landing spot, along the train. */
     private static final double LANDING_MARGIN = 0.5;
+    /** How far below a whole block a mob standing on the deck may read, as the carriage's box wobbles. */
+    private static final double DECK_WOBBLE = 0.1;
     /** How finely the way in is checked: the corner of a frame is easy to step over. */
     private static final double CORRIDOR_SAMPLES_PER_BLOCK = 4.0;
 
@@ -317,6 +319,32 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
                 self.getId(), mobFootY, deckY, scanned, rejReach, rejNoFloor, rejTooHigh, rejMargin, rejCorridor);
         }
         return best;
+    }
+
+    @Override
+    public Vec3 deckMiddle(Entity self, AABB carriageWorldBox) {
+        if (!(self.level() instanceof ServerLevel level)) {
+            return null;
+        }
+        Trains.Carriage c = nearestCarriageHandle(level, self.getX(), self.getY(), self.getZ());
+        if (c == null || c.ship().worldAABB() == null) {
+            return null;
+        }
+        ManagedShip ship = c.ship();
+        AABBdc bb = ship.worldAABB();
+        double x = self.getX();
+        double z = self.getZ();
+        double middleZ = (bb.minZ() + bb.maxZ()) / 2.0;
+        int deckY = (int) Math.round(bb.minY()) - 1;
+        int footY = Mth.floor(self.getY() + DECK_WOBBLE);
+        int steps = Math.max(1, Mth.ceil(Math.abs(middleZ - z) * CORRIDOR_SAMPLES_PER_BLOCK));
+        for (int i = 1; i <= steps; i++) {
+            if (!hasFloorNear(ship, level, x, Mth.lerp(i / (double) steps, z, middleZ), deckY)) {
+                return null;
+            }
+        }
+        return corridorClear(ship, level, x, z, x, middleZ, footY, 2, self.getBbWidth() / 2.0)
+            ? new Vec3(x, self.getY(), middleZ) : null;
     }
 
     /**

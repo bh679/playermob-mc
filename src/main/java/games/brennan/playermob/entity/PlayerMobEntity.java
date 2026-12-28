@@ -842,6 +842,9 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      */
     private boolean crossingGap;
 
+    /** True only while {@link TrainRecoveryGoal} jumps this mob aboard and walks it in from the edge. Never saved. */
+    private boolean boarding;
+
     /**
      * True only while {@link FleeFromCategoryGoal} is running this mob away from a Shy
      * threat (set on the goal's start, cleared on stop). While set, the arrow-blocking
@@ -2112,6 +2115,19 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         if (this.tickCount % TrainMotionDiag.SAMPLE_INTERVAL_TICKS == 0) {
             TrainMotionDiag.sample(this, confined);
         }
+    }
+
+    /**
+     * Set by {@link TrainRecoveryGoal} from the jump aboard until the mob is in from the deck's edge. While
+     * {@code true} other entities can't push it, so mobs landing together don't knock each other off.
+     */
+    public void setBoarding(boolean boarding) {
+        this.boarding = boarding;
+    }
+
+    @Override
+    public boolean isPushable() {
+        return !this.boarding && super.isPushable();
     }
 
     /** True while actively leaping a Dungeon-Train group gap (see {@link #crossingGap}). */
