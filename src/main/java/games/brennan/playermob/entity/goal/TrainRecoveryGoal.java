@@ -437,6 +437,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private Vec3 leapTarget;                       // deck point being leapt at, moving with the train; null = not leaping
     private boolean leapAwayFromHole;              // keep going on landing until clear of the hole's edge
     private int leapTicks = 0;                     // ticks since the leap was launched
+    private Vec3 stepInTarget;                     // middle of the deck, being walked to after a landing; null = not
+    private int stepInTicks = 0;                   // ticks spent walking there
     private boolean buildHigher = false;           // waited level with the deck in vain: go up over the railings
     private int towerPlacements = 0;               // blocks placed while TOWERING (excludes the step off the bed)
     private int bridgeStallTicks = 0;              // ticks in BRIDGE with no placement and no height gained
@@ -609,7 +611,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // mob could finish towering up and drop in.
         // Not mid-leap: the footprint starts at the deck's edge, and stopping there drops the mob on it.
         // Nor on the way up in a hole in the floor, which is over the deck's footprint too.
-        if (leapTarget == null && !holeEscape.isInHole() && isAboard(t.worldBox())) return false;
+        // Nor while walking in from the landing: the ends of a group are ledges, easy to be pushed off.
+        if (leapTarget == null && stepInTarget == null && !holeEscape.isInHole() && isAboard(t.worldBox())) return false;
         missTicks = 0;
         this.target = t;
         return true;
@@ -633,6 +636,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         leapTarget = null;
         leapAwayFromHole = false;
         holeEscape.reset();
+        stepInTarget = null;
         towerPlacements = 0;
         buildHigher = false;
         buildSpot = null;
@@ -685,6 +689,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
         pillarColumn = null;
         leapTarget = null;
+        stepInTarget = null;
+        mob.setBoarding(false);
         shorePoint = null;
         climbRoute = null;
         holeEscape.reset();
@@ -731,6 +737,10 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
                 placementsUsed, recoveryGrantsUsed);
         if (leapTarget != null) {
             tickLeap();
+            return;
+        }
+        if (stepInTarget != null) {
+            tickStepIn();
             return;
         }
         // In a hole in the floor there is no side to walk off to: climb out before anything else.
@@ -2185,6 +2195,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         leapTarget = spot;
         leapTicks = 0;
         leapAwayFromHole = false;
+        mob.setBoarding(true);
         mob.getNavigation().stop();
         mob.getLookControl().setLookAt(spot.x, spot.y, spot.z);
         mob.setDeltaMovement(
@@ -2248,9 +2259,11 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
                     isAboard(target.worldBox()), leapTicks, f(mob.getX()), f(mob.getY()), f(mob.getZ()),
                     f(leapTarget.x), f(leapTarget.z));
             leapTarget = null;
-            if (!isAboard(target.worldBox())) {
-                towerPlacements = 0;   // the tower is behind us: judge the height from here afresh
-                enterApproach();
+            stepInTicks = 0;
+            stepInTarget = landed && isAboard(target.worldBox())
+                    ? TrainConfinement.deckMiddle(mob, target.worldBox()) : null;
+            if (stepInTarget == null) {
+                finishBoarding();
             }
             return;
         }
@@ -2258,6 +2271,33 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         mob.getLookControl().setLookAt(leapTarget.x, leapTarget.y, leapTarget.z);
         mob.setDeltaMovement(BoardingLeap.flightVelocity(mob.position(), leapTarget,
                 driftPerTickX, mob.getDeltaMovement().y));
+    }
+
+    /**
+     * One tick of walking from the landing spot to the middle of the deck. A group's ends are ledges one
+     * block wide, and mobs that waited together land there together: shoving each other apart, they pushed
+     * one another off. Until it is in the middle the mob can't be shoved ({@link PlayerMobEntity#setBoarding}).
+     */
+    private void tickStepIn() {
+        stepInTicks++;
+        if (BoardingLeap.isSteppedIn(mob.getZ(), stepInTarget.z, stepInTicks)) {
+            trace("BOARD stepped in after {} ticks z={} middle={}", stepInTicks, f(mob.getZ()), f(stepInTarget.z));
+            stepInTarget = null;
+            finishBoarding();
+            return;
+        }
+        mob.getLookControl().setLookAt(mob.getX(), mob.getEyeY(), stepInTarget.z);
+        mob.setDeltaMovement(BoardingLeap.stepInVelocity(mob.getZ(), stepInTarget.z,
+                mob.onGround() ? 0.0 : driftPerTickX, mob.getDeltaMovement().y));
+    }
+
+    /** The jump is over, for better or worse. Aboard, recovery ends by itself; if not, start again from here. */
+    private void finishBoarding() {
+        mob.setBoarding(false);
+        if (!isAboard(target.worldBox())) {
+            towerPlacements = 0;   // the tower is behind us: judge the height from here afresh
+            enterApproach();
+        }
     }
 
     /**

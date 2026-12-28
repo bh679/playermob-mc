@@ -1856,6 +1856,22 @@
       "released_at": null
     },
     {
+      "id": "train-landing-no-shoving",
+      "version": "0.158.0",
+      "type": "fix",
+      "title": "Mobs stop knocking each other off the train",
+      "summary": "When several mobs jumped back onto a moving Dungeon Train together, they landed on a narrow ledge and often pushed each other straight off. Now they keep their footing and walk in to the middle of the deck.",
+      "highlights": [
+        "Mobs that jump aboard together no longer push each other off",
+        "After landing, mobs walk to the middle of the deck before doing anything else"
+      ],
+      "pr": 315,
+      "date": "2026-12-28",
+      "released": false,
+      "released_in": null,
+      "released_at": null
+    },
+    {
       "id": "climb-out-of-floor-holes",
       "version": "0.158.0",
       "type": "fix",

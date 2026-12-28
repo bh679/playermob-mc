@@ -51,6 +51,32 @@ class BoardingLeapTest {
     }
 
     @Test
+    void walksInToTheMiddleFromEitherSideInTime() {
+        double middle = 3.5;
+        for (double start : new double[] {0.3, 1.5, 2.5, 4.5, 5.5, 6.7}) {
+            double z = start;
+            int ticks = 0;
+            while (!BoardingLeap.isSteppedIn(z, middle, ++ticks)) {
+                Vec3 v = BoardingLeap.stepInVelocity(z, middle, 0.0, -0.08);
+                assertTrue(v.x == 0.0 && v.y == -0.08, "straight across, falling as before");
+                z += v.z;
+            }
+            assertTrue(Math.abs(middle - z) <= BoardingLeap.STEP_IN_REACHED, "from " + start + " got to " + z);
+        }
+    }
+
+    @Test
+    void keepsUpWithTheTrainWhileSteppingDown() {
+        assertTrue(BoardingLeap.stepInVelocity(6.5, 3.5, TRAIN_SPEED, -0.2).x == TRAIN_SPEED);
+    }
+
+    @Test
+    void walkingInGivesUpWhenBlocked() {
+        assertFalse(BoardingLeap.isSteppedIn(1.5, 3.5, BoardingLeap.STEP_IN_TIMEOUT_TICKS));
+        assertTrue(BoardingLeap.isSteppedIn(1.5, 3.5, BoardingLeap.STEP_IN_TIMEOUT_TICKS + 1));
+    }
+
+    @Test
     void clearsARailingFromATower() {
         double railingTop = 0.5;    // a fence on the deck, seen from a tower one block above it
         double halfWidth = 0.3;

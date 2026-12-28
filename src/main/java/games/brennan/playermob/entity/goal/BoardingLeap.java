@@ -32,6 +32,13 @@ public final class BoardingLeap {
     /** A stairway must climb at least this far above the mob; less is just the ground. */
     static final int MIN_STAIRS_RISE = 2;
 
+    /** Walking speed (blocks a tick) from the landing spot to the middle of the deck. */
+    static final double STEP_IN_SPEED = 0.15;
+    /** Near enough to the middle (blocks): the narrowest deck, three wide, still has floor all round. */
+    static final double STEP_IN_REACHED = 0.5;
+    /** Give up on reaching the middle by now, and carry on from wherever the mob is. */
+    static final int STEP_IN_TIMEOUT_TICKS = 30;
+
     /** Upward speed that clears 1.5 blocks, to place a block above a slab the mob stands on. */
     static final double JUMP_FROM_SLAB = 0.48;
 
@@ -53,6 +60,20 @@ public final class BoardingLeap {
     /** True if a route up to {@code topFeetY} really climbs, rather than being the ground the mob is on. */
     static boolean leadsUp(int feetY, int topFeetY) {
         return topFeetY - feetY >= MIN_STAIRS_RISE;
+    }
+
+    /** True once a mob walking in from its landing should stop: it is at the middle, or out of time. */
+    static boolean isSteppedIn(double z, double middleZ, int ticks) {
+        return Math.abs(middleZ - z) <= STEP_IN_REACHED || ticks > STEP_IN_TIMEOUT_TICKS;
+    }
+
+    /**
+     * Velocity for one tick of walking in to the middle: straight across the deck. The train carries
+     * a mob that stands on it, so its speed is only added in the air ({@code trainSpeedX}, else 0).
+     */
+    static Vec3 stepInVelocity(double z, double middleZ, double trainSpeedX, double vy) {
+        double across = Math.max(-STEP_IN_SPEED, Math.min(STEP_IN_SPEED, middleZ - z));
+        return new Vec3(trainSpeedX, vy, across);
     }
 
     /**
