@@ -85,6 +85,11 @@ public final class TrainConfinement {
         return environment.boardingSpot(self, carriageBox);
     }
 
+    /** The way out of a hole in the carriage's floor, or {@code null}; see {@link TrainEnvironment#holeExit}. */
+    public static TrainEnvironment.HoleExit holeExit(Entity self, AABB carriageBox) {
+        return environment.holeExit(self, carriageBox);
+    }
+
     /**
      * The middle of the deck straight across from {@code self}, or {@code null} if it can't walk there;
      * see {@link TrainEnvironment#deckMiddle}.
