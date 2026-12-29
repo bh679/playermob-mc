@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
@@ -19,6 +20,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
+
+import java.util.List;
 
 /**
  * Gets a mob travelling along a train over a hole in a carriage's floor that it can't walk round. Used by
@@ -44,6 +47,7 @@ final class DeckHoleCrossing {
     /** Give up on getting to the edge, or on a block that won't go down, and leave the hole alone for a while. */
     private static final int GIVE_UP_TICKS = 200;
     private static final int LEAVE_ALONE_TICKS = 200;
+    private static final int STUCK_TRACE_TICKS = 40;
 
     /** From this far before the edge the mob steers itself instead of following a route. */
     private static final double NEAR_EDGE = 1.2;
@@ -257,7 +261,12 @@ final class DeckHoleCrossing {
         BlockPos cell = hole.first();
         boolean looking = mob.placementAim().aimAtCell(cell, pos -> !mob.level().getBlockState(pos).canBeReplaced(),
                 point -> TrainConfinement.fromBlockFrame(mob, point));
-        if (!shuffleTo(at, BUILD_FROM) || !looking || mob.tickCount < nextPlaceTick) {
+        boolean inPlace = shuffleTo(at, BUILD_FROM);
+        if (ticksWithoutProgress % STUCK_TRACE_TICKS == 0) {
+            trace("BRIDGE slow after={} inPlace={} looking={} slot={} pitch={} yaw={} inSpace={}", ticksWithoutProgress, inPlace,
+                    looking, BridgeBlocks.firmSlot(mob.getInventory()), mob.getXRot(), mob.getYHeadRot(), inSpace(cell));
+        }
+        if (!inPlace || !looking || mob.tickCount < nextPlaceTick) {
             return;
         }
         if (BridgeBlocks.firmSlot(mob.getInventory()) < 0) {
@@ -279,9 +288,7 @@ final class DeckHoleCrossing {
         if (slot < 0 || !(mob.level() instanceof ServerLevel level) || !level.getBlockState(cell).canBeReplaced()) {
             return false;
         }
-        Vec3 middle = inWorld(cell.getX() + 0.5, cell.getY() + 0.5, cell.getZ() + 0.5);
-        AABB space = AABB.ofSize(middle, 1.0, 0.9, 1.0);   // clear of the feet of a mob standing on the floor
-        if (!level.getEntities(mob, space, e -> e.blocksBuilding).isEmpty()) {
+        if (!inSpace(cell).isEmpty()) {
             return false;   // someone is down there
         }
         ItemStack stack = mob.getInventory().getItem(slot);
@@ -293,10 +300,20 @@ final class DeckHoleCrossing {
         }
         mob.swing(InteractionHand.MAIN_HAND);
         mob.placementAim().placed("bridge " + cell.toShortString());
-        level.playSound(null, BlockPos.containing(middle), state.getSoundType().getPlaceSound(), SoundSource.BLOCKS,
+        level.playSound(null, BlockPos.containing(middleOf(cell)), state.getSoundType().getPlaceSound(), SoundSource.BLOCKS,
                 1.0F, 0.9F + mob.getRandom().nextFloat() * 0.1F);
         trace("BRIDGE placed {} left={}", cell.toShortString(), hole.length() - 1);
         return true;
+    }
+
+    /** Whoever is where the block has to go. */
+    private List<Entity> inSpace(BlockPos cell) {
+        AABB space = AABB.ofSize(middleOf(cell), 1.0, 0.9, 1.0);   // clear of the feet of a mob standing on the floor
+        return mob.level().getEntities(mob, space, e -> e.blocksBuilding);
+    }
+
+    private Vec3 middleOf(BlockPos cell) {
+        return inWorld(cell.getX() + 0.5, cell.getY() + 0.5, cell.getZ() + 0.5);
     }
 
     /** True if another mob is bridging the hole already: wait for it rather than crowd it. */

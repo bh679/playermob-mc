@@ -20,7 +20,7 @@ record DeckBand(int minY, int minZ, int maxZ) {
     /** Carriage blocks are stored in chunk-aligned plots, so two carriages' frames differ by this step. */
     private static final int PLOT_STEP = 16;
     /** A search starts in the mob's own cell or one beside it. */
-    private static final int START_SLACK = 2;
+    static final int START_SLACK = 2;
 
     /**
      * The band for a search that starts at cell ({@code startY}, {@code startZ}).
