@@ -1566,12 +1566,20 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     private void refreshActivity() {
         if (level().isClientSide()) return;
         MobActivity next = MobActivity.resolve(PlayerMobConfig.activityAnimations(), isAlive(),
-            openContainerPos != null, trading, getTarget() != null, loadoutPulseTicks, idleBrowsing,
+            openContainerPos != null, trading, getTarget() != null, inventoryLookTicks(), idleBrowsing,
             readingBook, writingBook);
         byte wire = (byte) next.ordinal();
         if (this.entityData.get(DATA_ACTIVITY) != wire) {
             this.entityData.set(DATA_ACTIVITY, wire);
         }
+    }
+
+    /**
+     * Ticks the mob should show its inventory open for: the gear-change pulse, or at least one
+     * while it stands with a picked-up piece it has not put on yet ({@link PickupEquipDelay}).
+     */
+    private int inventoryLookTicks() {
+        return pickupEquipDelay.isPending() ? Math.max(1, loadoutPulseTicks) : loadoutPulseTicks;
     }
 
     private void tickActivityBlend() {
@@ -4692,6 +4700,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             pickupEquipDelay.queueReplaced(best.stack());
         }
         pickupEquipDelay.queueEquip(one, rollPickupEquipDelay());
+        refreshActivity(); // inventory open while it sorts the new piece out
         return 1;
     }
 
@@ -4726,6 +4735,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         piece.setCount(1); // equipment slots hold a single piece
         this.inventory.setItem(free, piece);
         pickupEquipDelay.queueEquip(piece, rollPickupEquipDelay());
+        refreshActivity(); // inventory open while it sorts the new piece out
         return 1;
     }
 
@@ -4779,7 +4789,9 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         if (getTarget() == null || getMainHandItem().isEmpty()) {
             equipBestMeleeInHand();
         }
-        notifyLoadoutChanged();
+        // The inventory was open for the whole pause; it closes now the gear is on, with no
+        // further gear-change pulse.
+        refreshActivity();
     }
 
     /** Clear a located item from wherever it lives (main hand or backpack slot). */
