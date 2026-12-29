@@ -99,6 +99,7 @@ final class DeckHoleCrossing {
     void reset() {
         if (isJumping()) {
             mob.setCrossingGap(false);
+            traceFlight("OVER");
         }
         hole = null;
         ticksWithoutProgress = 0;
@@ -146,6 +147,7 @@ final class DeckHoleCrossing {
         }
         mob.getNavigation().stop();
         holdSteady(true);
+        faceAcross();
         if (jumps) {
             tickTakeOff(at);
         } else {
@@ -211,6 +213,7 @@ final class DeckHoleCrossing {
     private void tickFlight() {
         flightTicks++;
         Vec3 at = framePos();
+        traceFlight("AT");
         boolean down = flightTicks >= MIN_AIRBORNE_TICKS && mob.onGround();
         if (down || at.y < hole.feetY() - 1.0 || flightTicks > FLIGHT_TIMEOUT_TICKS) {
             boolean made = down && at.y >= hole.feetY() - 0.3;
@@ -324,6 +327,14 @@ final class DeckHoleCrossing {
 
     // ---- Shared -----------------------------------------------------------
 
+    /**
+     * Turns the whole mob, not just its head. The train's motion makes the body follow {@code yRot} every tick,
+     * and a mob that came facing backwards could then never turn its head to where the block goes.
+     */
+    private void faceAcross() {
+        mob.setYRot(Mth.approachDegrees(mob.getYRot(), hole.dir() > 0 ? -90.0F : 90.0F, PlacementAim.TURN_SPEED));
+    }
+
     private void lookAcross() {
         Vec3 far = inWorld(hole.xPastEdge(hole.length() + LANDING_INSET), hole.feetY() + 1.0, hole.middleZ());
         mob.getLookControl().setLookAt(far.x, far.y, far.z);
@@ -343,6 +354,12 @@ final class DeckHoleCrossing {
 
     private Vec3 inWorld(double x, double y, double z) {
         return TrainConfinement.fromBlockFrame(mob, new Vec3(x, y, z));
+    }
+
+    private void traceFlight(String what) {
+        Vec3 at = framePos();
+        trace("FLIGHT {} ticks={} past={} y={} wanted={} correction={} ground={} bumped={}", what, flightTicks, hole.pastEdge(at.x),
+                at.y - hole.feetY(), lastWantedX, correctionX, mob.onGround(), mob.horizontalCollision);
     }
 
     private void trace(String format, Object... args) {

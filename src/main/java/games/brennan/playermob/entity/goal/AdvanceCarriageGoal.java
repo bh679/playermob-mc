@@ -127,6 +127,12 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
         return group != null && group.lowPIdx() != boundaryGroup;
     }
 
+    /** A more urgent goal waits until a jump over a hole has landed; without steering the mob would drop into it. */
+    @Override
+    public boolean isInterruptable() {
+        return !holeCrossing.isJumping();
+    }
+
     @Override
     public boolean canContinueToUse() {
         if (holeCrossing.isJumping() && mob.isAlive()) {

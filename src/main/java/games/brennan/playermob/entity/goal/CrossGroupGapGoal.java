@@ -117,6 +117,12 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
         return true;
     }
 
+    /** A more urgent goal waits until a jump over a hole has landed; without steering the mob would drop into it. */
+    @Override
+    public boolean isInterruptable() {
+        return !holeCrossing.isJumping();
+    }
+
     @Override
     public boolean canContinueToUse() {
         if (finished || !mob.isAlive() || mob.isDeadOrDying()) {
