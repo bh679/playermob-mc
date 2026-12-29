@@ -57,10 +57,11 @@ public final class HurtfulGround {
 
     /**
      * What one hurtful step costs a route, in blocks of safe walking. Vanilla charges 16 for fire
-     * and nothing for a wither rose. Much higher and a search runs out of tries before it finds
-     * the way across a strip that has no way round.
+     * and nothing for a wither rose, and 8 more for each step beside a fire. Going round one
+     * campfire in a room passes two or three such steps, so at 16 walking over it came out about
+     * as cheap as going round. Still not a wall: a route with no way round crosses.
      */
-    public static final float COST = 24.0F;
+    public static final float COST = 48.0F;
     /** Moving less than this in a tick, against the floor, is standing still. */
     static final double STILL_STEP = 0.03;
     /** Ticks of standing still on hurtful ground before the mob is moved off. */
