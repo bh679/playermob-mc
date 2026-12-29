@@ -41,6 +41,7 @@ public final class FriendlyGreetGoal extends Goal implements DescribableGoal {
 
     private static final double FOLLOW_STOP_DISTANCE = 3.0;   // close enough to greet
     private static final int FOLLOW_TIMEOUT_TICKS = 100;      // greet in place if it can't get closer (5s)
+    private static final int REPATH_INTERVAL_TICKS = 5;       // route searches are slow, above all when there is no way
     private static final int CROUCH_HALF_PERIOD_TICKS = 5;    // ticks per down / up half of a bob
     private static final int MIN_CROUCHES = 3;
     private static final int MAX_CROUCHES = 10;
@@ -161,7 +162,9 @@ public final class FriendlyGreetGoal extends Goal implements DescribableGoal {
             mob.setCrouching(true); // first crouch-down
             return;
         }
-        mob.getNavigation().moveTo(friend, approachSpeed);
+        if (followTicks % REPATH_INTERVAL_TICKS == 1) {
+            mob.getNavigation().moveTo(friend, approachSpeed);
+        }
     }
 
     private void tickCrouch() {
