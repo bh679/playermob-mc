@@ -1942,6 +1942,21 @@
       "released": false,
       "released_in": null,
       "released_at": null
+    },
+    {
+      "id": "avoid-hurtful-ground",
+      "version": "0.163.0",
+      "type": "feat",
+      "title": "Mobs keep off ground that hurts them",
+      "summary": "Mobs now walk round magma, campfires, fire, berry bushes, wither roses, powder snow and dripstone. When there is no other way they run straight across, and one left standing on such a block steps off at once.",
+      "highlights": [
+        "A mob with fire resistance walks over fire, magma and campfires as normal.",
+        "Frost Walker boots let a mob stand on magma."
+      ],
+      "date": "2026-12-29",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
