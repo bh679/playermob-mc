@@ -14,10 +14,22 @@ Each placement logs the angle between the head and the spot (`/playermob debug s
 | Fires in the path put out | 21 of 24 | 21 of 24 |
 
 - Fabric 1.20.1, 1.21.11 and 26.2: all logged placements within 2.2°. Forge 1.21.1 production jar loads, registers `playermob.mixins.json`, mobs summon and build: within 1°.
-- `chiseledBuild` passes for all 8 jars. 1119 unit tests on each of 4 versions: 0 failed, 8 skipped on 1.21.11 and on 26.2.
+- `chiseledBuild` passes for all 8 jars. 1126 unit tests on each of 4 versions: 0 failed, 8 skipped on 1.21.11 and on 26.2.
 - Seen on screen on NeoForge and Fabric clients. Clip: tower, before and after.
+- Fabric 26.2 towers: 8 of 8 placements within 1.1°. An earlier run placed nothing because its target was invulnerable, which mobs on 26.2 ignore.
+
+## After merging in bank digging (v0.161.1, main is v0.161.0)
+
+Moving train, NeoForge 1.21.1, both versions side by side.
+
+| Check | Main | New |
+|---|---|---|
+| Past a bank (dirt 2, stone 2, stone 3 high) | 24 of 24 | 24 of 24 |
+| Fallen mobs back aboard | 15 of 16 | 14 of 16 |
+| Placements over 10° off | not measured | 0 of 171 (worst 6.0°) |
+
+A first fall run at two very deep sites got 4 of 12 (new) and 0 of 8 (main) aboard. Mobs without blocks can't climb out there on either version.
 
 Not covered:
 - Bunker building on a moving train.
 - Forge: TNT and bunkers in game, and a natural spawn (no mixin changed).
-- Fabric 26.2: mobs never tower up to a high target. Main v0.160.0 does the same.
