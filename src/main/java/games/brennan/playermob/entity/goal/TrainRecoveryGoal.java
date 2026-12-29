@@ -198,6 +198,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * should pillar straight up in place rather than travelling any further toward it.
      */
     private static final double BESIDE_CARRIAGE_DIST = 2.0;
+    /** Most columns of ground to look through for a bank before a leap: it stands within two of the carriage. */
+    private static final int MAX_LEAP_COLUMNS = 3;
     /** Within this many blocks of the carriage's side there is no better ground to walk to: build from here. */
     private static final double BUILD_UP_DISTANCE = 2.5;
     /** Stop walking to a launch spot and build from here after this many ticks without getting closer. */
@@ -476,6 +478,9 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private int gatherBreakTicks = 0;
     private int breakTicksTotal = 0;   // 0 = not yet sized for the current gather target
     private int toolReadyTick = 0;     // tick the post-tool-swap pause ends
+    private boolean diggingBank = false;   // the gather target is in the way to the train, not wanted as a block
+    private boolean climbingBank = false;  // building up on the spot to get over a bank it can't dig
+    private Vec3 hopTarget;                // where it is hopping to, up the last block of a bank; null if it isn't
 
     private final DeckHoleEscape holeEscape;
 
@@ -645,6 +650,9 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         leapAwayFromHole = false;
         holeEscape.reset();
         stepInTarget = null;
+        diggingBank = false;
+        climbingBank = false;
+        hopTarget = null;
         towerPlacements = 0;
         buildHigher = false;
         buildSpot = null;
@@ -835,6 +843,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         mob.getNavigation().stop();
         phase = Phase.APPROACH;
         phaseTicks = 0;
+        diggingBank = false;
         lastApproachDist = Double.MAX_VALUE;
         bestApproachDist = Double.MAX_VALUE;
         lastApproachY = -1.0e9;
@@ -1932,6 +1941,17 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             stop();
             return;
         }
+        if (climbingBank && !mob.onGround()) {
+            tickJumpStack(slot, box);   // in mid-hop: the block goes under it from here
+            return;
+        }
+        climbingBank = false;
+        if (hopTarget != null && !mob.onGround()) {
+            // Keep going forward in mid-hop: building a tower from here would pull it back to its own column.
+            mob.getMoveControl().setWantedPosition(hopTarget.x, hopTarget.y, hopTarget.z, moveSpeed);
+            return;
+        }
+        hopTarget = null;
         if (isHighButOutOfReach(box)) {
             tickWalkOut(slot, box);
             return;
@@ -1991,9 +2011,22 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
                 && BoardingLeap.isLevelWithDeck(mob.blockPosition().getY(), box);
     }
 
-    /** Walk level toward the carriage from the top of a tower built too far out, laying a floor as needed. */
+    /**
+     * Walk level toward the carriage from the top of a tower built too far out, laying a floor as needed.
+     * A bank in the way is dug through, or built over if it can't be dug.
+     */
     private void tickWalkOut(int slot, AABB box) {
+        if (startBankDig(box)) {
+            return;
+        }
         BlockPos feet = mob.blockPosition();
+        net.minecraft.core.Direction toward = BlockSourcePolicy.horizontalDirToward(feet, box);
+        if (BankDig.beforeStep(feet, toward, this::isInTheWay) != null
+                && BankDig.height(feet, toward, this::isInTheWay, BankDig.MAX_CLIMB_OVER + 1) <= BankDig.MAX_CLIMB_OVER) {
+            climbingBank = true;
+            tickJumpStack(slot, box);
+            return;
+        }
         BlockPos floor = feet.below().relative(BlockSourcePolicy.horizontalDirToward(feet, box));
         if (mob.level().getBlockState(floor).canBeReplaced()) {
             if (!lookThenPlace(floor, slot)) return;
@@ -2001,8 +2034,57 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             towerPlacements++;
             markProgress();
         }
-        mob.getMoveControl().setWantedPosition(
-                floor.getX() + 0.5, floor.getY() + 1.0, floor.getZ() + 0.5, moveSpeed);
+        // Aim above a single block left in the way, or the mob walks into it instead of hopping up.
+        boolean hop = isInTheWay(floor.above());
+        Vec3 next = new Vec3(floor.getX() + 0.5, floor.getY() + (hop ? 2.0 : 1.0), floor.getZ() + 0.5);
+        hopTarget = hop ? next : null;
+        mob.getMoveControl().setWantedPosition(next.x, next.y, next.z, moveSpeed);
+    }
+
+    /**
+     * If a bank stands between the mob and the train, start digging the next block of it. Near enough to jump
+     * that means room for the leap; further out, room for one step. False if the way is clear, or it can't dig.
+     */
+    private boolean startBankDig(AABB box) {
+        if (!mobGriefingOn() || !mob.onGround()) return false;
+        BlockPos feet = mob.blockPosition();
+        net.minecraft.core.Direction toward = BlockSourcePolicy.horizontalDirToward(feet, box);
+        BlockPos cell = nearEnoughToBoard(box)
+                ? BankDig.beforeLeap(feet, toward, columnsToCarriage(feet, toward, box), this::isInTheWay)
+                : BankDig.beforeStep(feet, toward, this::isInTheWay);
+        if (cell == null || !canDigBank(cell)) return false;
+        trace("BANK digging {} from {}", cell, feet);
+        mob.getNavigation().stop();
+        diggingBank = true;
+        gatherTargetPos = cell;
+        gatherBreakTicks = 0;
+        breakTicksTotal = 0;
+        toolReadyTick = 0;
+        phase = Phase.GATHER;
+        phaseTicks = 0;
+        return true;
+    }
+
+    /** Columns of ground between {@code feet} and the carriage's side. */
+    private static int columnsToCarriage(BlockPos feet, net.minecraft.core.Direction toward, AABB box) {
+        int columns = 0;
+        while (columns < MAX_LEAP_COLUMNS && !isUnderBox(feet.relative(toward, columns + 1), box)) columns++;
+        return columns;
+    }
+
+    /** True if the block at {@code pos} stops a mob. Leaves and plants don't count: it clears those in passing. */
+    private boolean isInTheWay(BlockPos pos) {
+        BlockState state = loadedState(mob.level(), pos);
+        return state != null && !BlockSourcePolicy.isClearableObstruction(state)
+                && !state.getCollisionShape(mob.level(), pos).isEmpty();
+    }
+
+    /** True if the mob may and can dig {@code pos}: earth or logs, or stone with the right tool; never the track. */
+    private boolean canDigBank(BlockPos pos) {
+        BlockState state = mob.level().getBlockState(pos);
+        return !BlockSourcePolicy.isProtectedTrackBlock(state) && !overlapsCarriage(pos)
+                && (BlockSourcePolicy.isHandBreakable(state)
+                        || (BlockSourcePolicy.isStoneClass(state) && canHarvest(state)));
     }
 
     /**
@@ -2208,6 +2290,9 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private boolean tryBoardNow(AABB box) {
         if (!readyToBoard(box)) {
             return false;
+        }
+        if (diggingBank && gatherTargetPos != null || startBankDig(box)) {
+            return false;   // it would jump into the bank
         }
         Vec3 spot = TrainConfinement.boardingSpot(mob, box);
         if (spot == null) {
@@ -2482,6 +2567,10 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     // ---- GATHER -----------------------------------------------------------
 
     private void tickGather() {
+        if (diggingBank && gatherTargetPos == null) {
+            enterApproach();   // that block is gone: look at the way to the train again
+            return;
+        }
         if (gatherTargetPos == null) {
             gatherTargetPos = findGatherTarget();
             if (gatherTargetPos == null) {
@@ -2552,7 +2641,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             // Got enough for the climb + buffer → go back to APPROACH to RE-ASSESS the best
             // launch spot (we may have wandered while gathering, and the train has moved), then
             // tower from there. Not enough yet → stay in GATHER; next tick picks the next block.
-            if (BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) >= blocksNeeded()) {
+            if (!diggingBank && BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) >= blocksNeeded()) {
                 enterApproach();
             }
         }
