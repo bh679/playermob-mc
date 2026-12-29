@@ -167,8 +167,10 @@ final class DeckHoleEscape {
             }
         }
         waited++;
+        // Look down before leaving the ground: the top of a jump is too short to turn the head in.
+        boolean looking = lookAtLanding(carriage, trainSpeedX);
         double vy = mob.getDeltaMovement().y;
-        if (ticksInHole >= SETTLE_TICKS && waited >= recovery.waitTicks() && canJumpOntoBlock(mob.getY(), carriage)
+        if (ticksInHole >= SETTLE_TICKS && waited >= recovery.waitTicks() && looking && canJumpOntoBlock(mob.getY(), carriage)
                 && Math.abs(rowZ - mob.getZ()) <= ROW_TOLERANCE && Math.abs(exit.placeX() - mob.getX()) <= COLUMN_TOLERANCE) {
             if (recovery.blockSlot() < 0) {
                 recovery.grantBlocks();
@@ -186,7 +188,11 @@ final class DeckHoleEscape {
     private void tickAirborne(HoleExit exit, AABB carriage, double trainSpeedX) {
         double vy = mob.getDeltaMovement().y;
         shuffle(exit, trainSpeedX, vy);
-        if (!jumping || placedAt != null || !isPastTop(vy) || lateTicks-- > 0) {
+        if (!jumping || placedAt != null) {
+            return;
+        }
+        boolean looking = lookAtLanding(carriage, trainSpeedX);
+        if (!isPastTop(vy) || lateTicks-- > 0 || !looking) {
             return;
         }
         BlockPos under = landingCell(mob.position(), carriage, trainSpeedX);
@@ -221,6 +227,11 @@ final class DeckHoleEscape {
         boolean oneWay = oneWayTicks > 0;
         mob.setDeltaMovement(trainSpeedX + (oneWay && goAcross ? 0.0 : shuffleSpeed(along)), vy,
                 oneWay && !goAcross ? 0.0 : shuffleSpeed(across));
+    }
+
+    /** Look at where the block will go. The point, not its cell: the cell jumps a block as the train moves on. */
+    private boolean lookAtLanding(AABB carriage, double trainSpeedX) {
+        return mob.placementAim().aimAt(() -> landingPoint(mob.position(), carriage, trainSpeedX));
     }
 
     private void takeBlockBack() {
@@ -264,9 +275,14 @@ final class DeckHoleEscape {
 
     /** The cell under the hole, as far along as the train will have carried the mob on landing. Pure. */
     static BlockPos landingCell(Vec3 position, AABB carriage, double trainSpeedX) {
+        return BlockPos.containing(landingPoint(position, carriage, trainSpeedX));
+    }
+
+    /** The floor of {@link #landingCell} right where the mob will come down. Pure. */
+    static Vec3 landingPoint(Vec3 position, AABB carriage, double trainSpeedX) {
         int blockY = BoardingLeap.deckFeetY(carriage) - 2;
         double ticks = Mth.clamp((position.y - blockY - 1.0) / FALL_PER_TICK, 1.0, MAX_LANDING_TICKS);
-        return BlockPos.containing(position.x + trainSpeedX * ticks, blockY, position.z);
+        return new Vec3(position.x + trainSpeedX * ticks, blockY, position.z);
     }
 
     /** Speed toward something {@code offset} blocks away, easing to a stop. Pure. */

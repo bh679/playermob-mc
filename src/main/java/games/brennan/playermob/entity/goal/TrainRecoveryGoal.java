@@ -420,6 +420,11 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private int totalTicks = 0;
     private int cooldown = 0;
     private int placementsUsed = 0;
+    /** Earliest tick the next bridge or step block may go down. */
+    private int nextPlaceTick = 0;
+    /** The step-off cell being looked at, and how many of its strip are down. */
+    private BlockPos stripCell;
+    private int stripLaid = 0;
     private int lastProgressTick = 0;            // totalTicks at the last gather / place / step-closer
     private double lastApproachDist = Double.MAX_VALUE;  // mob→approach-spot dist last APPROACH tick
     private double lastApproachY = -1.0e9;        // mob Y last APPROACH tick (height-gain = progress)
@@ -629,6 +634,9 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         phaseTicks = 0;
         totalTicks = 0;
         placementsUsed = 0;
+        nextPlaceTick = 0;
+        stripCell = null;
+        stripLaid = 0;
         lastProgressTick = 0;
         lastApproachDist = Double.MAX_VALUE;
         lastApproachY = -1.0e9;
@@ -1467,9 +1475,9 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
         int slot = bridgeBlockSlot();
         int bridgeBlocks = BlockSourcePolicy.bridgeBlockCount(mob.getInventory());
-        traceTick("offBedStep foot=({},{},{}) stepZ={} placeZ={} slot={} bridgeBlocks={} placementsUsed={} phaseTicks%{}={}",
+        traceTick("offBedStep foot=({},{},{}) stepZ={} placeZ={} slot={} bridgeBlocks={} placementsUsed={} placeIn={}",
                 foot.getX(), foot.getY(), foot.getZ(), stepZ, placeZ, slot, bridgeBlocks,
-                placementsUsed, placeIntervalTicks(), phaseTicks % placeIntervalTicks());
+                placementsUsed, Math.max(0, nextPlaceTick - mob.tickCount));
         if (slot < 0) {
             // Nothing placeable. If the mob has been wedged here ~10s with a genuinely empty
             // backpack (no blocks AND no logs to craft), hand it planks once so it can bridge the
@@ -1483,36 +1491,51 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             }
             return;
         }
-        if (phaseTicks % placeIntervalTicks() != 0) {
-            return;                              // pacing placement
-        }
         // One below the mob's feet (so the top is level with the bed for a flat step), and led
         // forward by the train's carry so the mob doesn't drift past its own bridge mid-step.
         int lead = Mth.clamp((int) Math.round(driftPerTickX * STEP_LEAD_TICKS), -MAX_STEP_LEAD, MAX_STEP_LEAD);
-        BlockPos step = new BlockPos(foot.getX() + lead, foot.getY() - 1, placeZ);
-        lookAt(step);
-        // Lay the whole strip THIS tick (not one per PLACE_INTERVAL): laying them ten ticks apart
-        // just trails blocks behind the drifting mob, which is what it kept missing.
-        int laid = 0;
-        for (int i = 0; i < STEP_STRIP_WIDTH; i++) {
-            if (placementsUsed >= MAX_PLACEMENTS) break;
-            int s = bridgeBlockSlot();
-            if (s < 0) break;                                  // out of material — strip is as wide as it gets
-            BlockPos p = new BlockPos(step.getX() + i, step.getY(), placeZ);
-            if (tryPlaceBridgeBlock(p, s)) {
-                placementsUsed++;
-                laid++;
-            }
+        BlockPos step = stripCell(new BlockPos(foot.getX() + lead, foot.getY() - 1, placeZ));
+        if (step == null || placementsUsed >= MAX_PLACEMENTS) {
+            return;
         }
-        trace("offBedStep STRIP laid={} from {} (width={} drift={}/tick lead={})",
-                laid, step, STEP_STRIP_WIDTH, f(driftPerTickX), lead);
-        if (laid > 0) {
+        if (!mob.placementAim().aimAtCell(step) || mob.tickCount < nextPlaceTick) {
+            return;
+        }
+        // The strip goes down one block at a time, each looked at first, with no pause between them:
+        // a longer gap just trails blocks behind the drifting mob. The pause comes after the strip.
+        stripCell = null;
+        boolean laid = tryPlaceBridgeBlock(step, slot);
+        if (!laid || ++stripLaid >= STEP_STRIP_WIDTH) {
+            stripLaid = 0;
+            nextPlaceTick = mob.tickCount + placeIntervalTicks();
+        }
+        trace("offBedStep STRIP laid={} at {} (drift={}/tick lead={})", laid, step, f(driftPerTickX), lead);
+        if (laid) {
+            placementsUsed++;
             approachStuckTicks = 0;
             wedgedOnBedTicks = 0;            // stepped off — clear the wedged-dwell clock
             markProgress();
-            // Aim at the near end of the strip; the mob drifts along it rather than past it.
             mob.getNavigation().moveTo(step.getX() + 0.5, step.getY() + 1.0, step.getZ() + 0.5, moveSpeed);
         }
+    }
+
+    /**
+     * The next cell of the step-off strip starting at {@code start}. Sticks with the cell already being
+     * looked at until it is filled or out of reach: {@code start} moves with the mob, and a new cell every
+     * few ticks would never be looked at for long enough.
+     */
+    private BlockPos stripCell(BlockPos start) {
+        if (stripCell != null && stripCell.getY() == start.getY() && stripCell.getZ() == start.getZ()
+                && Math.abs(stripCell.getX() + 0.5 - mob.getX()) <= MAX_STEP_LEAD
+                && mob.level().getBlockState(stripCell).canBeReplaced()) {
+            return stripCell;
+        }
+        stripCell = null;
+        for (int i = 0; i < STEP_STRIP_WIDTH && stripCell == null; i++) {
+            BlockPos cell = start.offset(i, 0, 0);
+            if (mob.level().getBlockState(cell).canBeReplaced()) stripCell = cell;
+        }
+        return stripCell;
     }
 
     /**
@@ -1787,9 +1810,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
         grantRecoveryPlanks("top of a ladder with empty backpack");
         int slot = bridgeBlockSlot();
-        if (slot >= 0 && phaseTicks % placeIntervalTicks() == 0) {
-            lookAt(ledge);
-            if (tryPlaceBridgeBlock(ledge, slot)) {
+        if (slot >= 0) {
+            if (lookThenPlace(ledge, slot)) {
                 placementsUsed++;
                 markProgress();
             }
@@ -2007,9 +2029,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
         BlockPos floor = feet.below().relative(BlockSourcePolicy.horizontalDirToward(feet, box));
         if (mob.level().getBlockState(floor).canBeReplaced()) {
-            if (phaseTicks % placeIntervalTicks() != 0) return;
-            lookAt(floor);
-            if (!tryPlaceBridgeBlock(floor, slot)) return;
+            if (!lookThenPlace(floor, slot)) return;
             placementsUsed++;
             towerPlacements++;
             markProgress();
@@ -2141,9 +2161,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             tickJumpStack(slot, box);
             return;
         }
-        if (phaseTicks % placeIntervalTicks() != 0) return;   // let it climb the previous step
-        lookAt(place);
-        if (tryPlaceBridgeBlock(place, slot)) {
+        if (lookThenPlace(place, slot)) {
             placementsUsed++;
             towerPlacements++;
             markProgress();
@@ -2232,7 +2250,12 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
         if (mob.onGround()) {
             BlockPos feet = mob.blockPosition();
-            if (mob.level().getBlockState(feet).canBeReplaced()) {
+            boolean ordinaryJump = mob.level().getBlockState(feet).canBeReplaced();
+            // Look down before leaving the ground: the top of a jump is too short to turn the head in.
+            if (!mob.placementAim().aimAtCell(ordinaryJump ? feet : feet.above())) {
+                return;
+            }
+            if (ordinaryJump) {
                 pillarColumn = feet;                   // the space we're about to vacate
                 mob.getJumpControl().jump();
             } else {
@@ -2245,9 +2268,9 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
         // At/after the apex: fill the captured foot space so we land on it.
         if (pillarColumn != null
+                && mob.placementAim().aimAtCell(pillarColumn)
                 && mob.getY() >= pillarColumn.getY() + 1.0
                 && dm.y <= 0.0) {
-            lookAt(pillarColumn);
             if (tryPlaceBridgeBlock(pillarColumn, slot)) {
                 placementsUsed++;
                 towerPlacements++;
@@ -2498,6 +2521,18 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     }
 
     /**
+     * Look at {@code pos} and, once looking and the pause since the last block is over, place there.
+     * Call every tick: the head turns during the pause.
+     */
+    private boolean lookThenPlace(BlockPos pos, int slot) {
+        if (!mob.placementAim().aimAtCell(pos) || mob.tickCount < nextPlaceTick) {
+            return false;
+        }
+        nextPlaceTick = mob.tickCount + placeIntervalTicks();
+        return tryPlaceBridgeBlock(pos, slot);
+    }
+
+    /**
      * Place one block from backpack slot {@code slot} at {@code pos}, if the spot
      * is replaceable, not part of the train (carriage box or protected track),
      * and unoccupied. Re-checks {@code mobGriefing} immediately before mutating.
@@ -2523,6 +2558,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             mob.getInventory().setItem(slot, ItemStack.EMPTY);
         }
         mob.swing(InteractionHand.MAIN_HAND);
+        mob.placementAim().placed("recovery " + phase + " " + pos.toShortString());
         level.playSound(null, pos, state.getSoundType().getPlaceSound(),
             SoundSource.BLOCKS, 1.0F, 0.9F + mob.getRandom().nextFloat() * 0.1F);
         return true;

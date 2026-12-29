@@ -189,10 +189,12 @@ public final class FireBucketGoal extends Goal implements DescribableGoal {
             phase = Phase.DONE;
             return;
         }
-        if (--waitTicks > 0) {
+        waitTicks--;
+        BlockPos pos = findPlacement();
+        boolean looking = pos != null && mob.placementAim().aimAtCell(pos);
+        if (waitTicks > 0 || (pos != null && !looking)) {
             return;
         }
-        BlockPos pos = findPlacement();
         if (pos == null) {
             // Nowhere to place against a block right now. Prefer running to natural water if any is in
             // range; otherwise keep trying (never give up while burning).
@@ -206,6 +208,7 @@ public final class FireBucketGoal extends Goal implements DescribableGoal {
             return;
         }
         WaterBucketUse.empty(mob, pos);
+        mob.placementAim().placed("water");
         waterPos = pos.immutable();
         phase = Phase.APPROACH;
     }
@@ -225,11 +228,13 @@ public final class FireBucketGoal extends Goal implements DescribableGoal {
 
     /** Wind-up before scooping the puddle back into the (now empty) bucket. */
     private void tickPickup() {
-        if (--waitTicks > 0) {
+        boolean looking = mob.placementAim().aimAtBlock(waterPos);
+        if (--waitTicks > 0 || !looking) {
             return;
         }
         if (mob.level().getFluidState(waterPos).is(FluidTags.WATER)) {
             WaterBucketUse.fill(mob, waterPos);
+            mob.placementAim().placed("scoop");
         }
         phase = Phase.DONE;
     }

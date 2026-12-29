@@ -132,7 +132,9 @@ final class ReachDriver {
                     moveToward(feet);
                     break;
                 }
-                if (mob.onGround()) {
+                holdStill();
+                // Look down before leaving the ground: the top of a jump is too short to turn the head in.
+                if (aimAt(level, feet) && mob.onGround()) {
                     pillarColumn = feet;
                     mob.getNavigation().stop();
                     mob.getJumpControl().jump();
@@ -140,7 +142,7 @@ final class ReachDriver {
             }
             case PLACE -> {
                 holdStill();
-                if (placeCooldown == 0 && placeBlock(level, step.cell())) {
+                if (aimAt(level, step.cell()) && placeCooldown == 0 && placeBlock(level, step.cell())) {
                     placeCooldown = PLACE_INTERVAL;
                 }
             }
@@ -180,7 +182,7 @@ final class ReachDriver {
             pillarColumn = null;                   // shoved off the column, or landed without placing
             return;
         }
-        if (me.y >= pillarColumn.getY() + 1.0 && mob.getDeltaMovement().y <= 0.0) {
+        if (aimAt(level, pillarColumn) && me.y >= pillarColumn.getY() + 1.0 && mob.getDeltaMovement().y <= 0.0) {
             boolean placed = placeBlock(level, pillarColumn);
             if (!placed) {
                 debug("pillar place refused col={} state={} entities={}", pillarColumn,
@@ -251,11 +253,11 @@ final class ReachDriver {
 
         ItemStack stack = mob.getInventory().getItem(slot);
         BlockState state = ((BlockItem) stack.getItem()).getBlock().defaultBlockState();
-        lookAtCell(pos);
         level.setBlock(pos, state, Block.UPDATE_ALL);
         stack.shrink(1);
         if (stack.isEmpty()) mob.getInventory().setItem(slot, ItemStack.EMPTY);
         mob.swing(InteractionHand.MAIN_HAND);
+        mob.placementAim().placed("reach " + pos.toShortString());
         level.playSound(null, mob.blockPosition(), state.getSoundType().getPlaceSound(),
             SoundSource.BLOCKS, 1.0F, 0.9F + mob.getRandom().nextFloat() * 0.1F);
         return true;
@@ -330,6 +332,12 @@ final class ReachDriver {
     void lookAtCell(BlockPos cell) {
         Vec3 w = TrainConfinement.fromBlockFrame(mob, Vec3.atCenterOf(cell));
         mob.getLookControl().setLookAt(w.x, w.y, w.z);
+    }
+
+    /** Look where a block is about to go in; {@code true} once it may. */
+    private boolean aimAt(ServerLevel level, BlockPos cell) {
+        return mob.placementAim().aimAtCell(cell, pos -> !level.getBlockState(pos).canBeReplaced(),
+            local -> TrainConfinement.fromBlockFrame(mob, local));
     }
 
     void clearBreak() {

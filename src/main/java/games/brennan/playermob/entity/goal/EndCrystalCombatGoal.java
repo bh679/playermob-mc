@@ -259,10 +259,14 @@ public final class EndCrystalCombatGoal extends Goal implements DescribableGoal 
      * block is down it braces. {@link #canContinueToUse} keeps the goal alive so a started rig always finishes.
      */
     private void tickBuild() {
-        Vec3 look = surface.toWorld(buildBase.getX() + 0.5, buildBase.getY() + 1.0, buildBase.getZ() + 0.5);
-        mob.getLookControl().setLookAt(look.x, look.y, look.z);
+        boolean looking = mob.placementAim().aimAtCell(buildCell(buildStep),
+            pos -> !surface.getBlockState(pos).canBeReplaced(),
+            local -> surface.toWorld(local.x, local.y, local.z));
         if (buildDelay > 0) {
             buildDelay--;
+            return;
+        }
+        if (!looking) {
             return;
         }
         performBuildStep(buildStep);
@@ -271,6 +275,16 @@ public final class EndCrystalCombatGoal extends Goal implements DescribableGoal 
             return;
         }
         buildDelay = mob.reactRoll(ReactionChannel.BUILDING, BUILD_GAP_MIN, BUILD_GAP_MAX); // 5-20 ticks, skewed by reaction speed
+    }
+
+    /** The cell a build step fills (see {@link #performBuildStep}). */
+    private BlockPos buildCell(int step) {
+        return switch (step) {
+            case 0 -> buildBase;
+            case 1 -> buildBase.above();
+            case 2 -> buildWall;
+            default -> buildWall.above();
+        };
     }
 
     /** Perform one placement of the staged build (see {@link #tickBuild()}), swinging as the mob sets each block. */
@@ -297,6 +311,7 @@ public final class EndCrystalCombatGoal extends Goal implements DescribableGoal 
             default -> placeCover(pack, buildWall.above()); // and one on top → a 2-tall wall
         }
         mob.swing(InteractionHand.MAIN_HAND);
+        mob.placementAim().placed("bunker step " + step);
     }
 
     /** A replaceable, floor-supported spot for the obsidian base with a clear block above it for the crystal to seat. */
