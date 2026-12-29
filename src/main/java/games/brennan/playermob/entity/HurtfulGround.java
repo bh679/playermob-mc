@@ -93,8 +93,7 @@ public final class HurtfulGround {
     *///?}
 
     private final PlayerMobEntity mob;
-    /** The immunity the route costs were last set for, or {@code null} before the first time. */
-    private Boolean costedFireProof;
+    private boolean priced;
     private Vec3 lastFramePos;
     private int stillTicks;
     private boolean onIt;
@@ -153,7 +152,7 @@ public final class HurtfulGround {
 
     /** Once a server tick, after the goals ran. */
     void tick() {
-        if (costedFireProof == null || mob.tickCount % COST_CHECK_TICKS == 0) {
+        if (!priced || mob.tickCount % COST_CHECK_TICKS == 0) {
             priceRoutes(fireProof());
         }
         Vec3 framePos = TrainConfinement.toBlockFrame(mob, mob.position());
@@ -257,10 +256,9 @@ public final class HurtfulGround {
     // ---- Routes -----------------------------------------------------------
 
     private void priceRoutes(boolean fireProof) {
-        if (costedFireProof != null && costedFireProof == fireProof) {
-            return;
-        }
-        costedFireProof = fireProof;
+        // Set again each time, not only when the immunity changes: maluses aren't saved, and
+        // Dungeon Train before this made fire a wall for PlayerMobs each time one joined a level.
+        priced = true;
         mob.setPathfindingMalus(BURNS, cost(Ground.FIRE, fireProof));
         // Beside a fire: vanilla's own cost, or nothing for a mob fire can't hurt.
         mob.setPathfindingMalus(BESIDE_BURNS, fireProof ? 0.0F : BESIDE_BURNS.getMalus());
