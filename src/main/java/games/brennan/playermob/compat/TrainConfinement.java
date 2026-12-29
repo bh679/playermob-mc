@@ -90,6 +90,11 @@ public final class TrainConfinement {
         return environment.holeExit(self, carriageBox);
     }
 
+    /** The hole in the floor barring the way in {@code dir}, or {@code null}; see {@link TrainEnvironment#holeAhead}. */
+    public static DeckHole holeAhead(Entity self, int dir) {
+        return environment.holeAhead(self, dir);
+    }
+
     /**
      * The middle of the deck straight across from {@code self}, or {@code null} if it can't walk there;
      * see {@link TrainEnvironment#deckMiddle}.

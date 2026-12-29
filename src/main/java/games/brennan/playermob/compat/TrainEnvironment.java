@@ -235,6 +235,14 @@ public interface TrainEnvironment {
     default HoleExit holeExit(Entity self, AABB carriageBox) { return null; }
 
     /**
+     * The hole in the carriage's floor that bars {@code self}'s way along the train, or {@code null} if there
+     * is none near or there is a way round it. Always {@code null} without a train mod.
+     *
+     * @param dir which way along the train, {@code -1} or {@code +1}
+     */
+    default DeckHole holeAhead(Entity self, int dir) { return null; }
+
+    /**
      * The middle of the deck straight across from where {@code self} stands on it, in world space, or
      * {@code null} if there isn't floor and open space all the way there. {@code null} by default.
      *

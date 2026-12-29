@@ -48,6 +48,13 @@ class DeckBandTest {
     }
 
     @Test
+    void onlyTheFloorsOwnLevelCanBeAHole() {
+        assertFalse(live().isFloorLevel(126)); // standing on the deck
+        assertTrue(live().isFloorLevel(125));  // where a missing floor block was
+        assertFalse(live().isFloorLevel(124));
+    }
+
+    @Test
     void upperFloorsAreAllowed() {
         assertTrue(live().holds(131, 20534280));
     }

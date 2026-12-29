@@ -21,7 +21,6 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -2499,25 +2498,9 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         return false;
     }
 
-    /**
-     * A directly-placeable non-log block slot, preferring non-gravity blocks (for
-     * staircase bridging) over gravity blocks (jump-stack), or {@code -1} if none.
-     * Logs are excluded — they're crafted into planks first.
-     */
+    /** A block to build with, sand and the like only if there is nothing better, or {@code -1}. */
     private int bridgeBlockSlot() {
-        var inv = mob.getInventory();
-        int gravitySlot = -1;
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            ItemStack s = inv.getItem(i);
-            if (!BlockSourcePolicy.isBridgeBlock(s) || BlockSourcePolicy.isCraftableLog(s)) continue;
-            BlockState bs = ((BlockItem) s.getItem()).getBlock().defaultBlockState();
-            if (BlockSourcePolicy.isGravityBlock(bs)) {
-                if (gravitySlot < 0) gravitySlot = i;
-                continue;
-            }
-            return i;
-        }
-        return gravitySlot;
+        return BridgeBlocks.anySlot(mob.getInventory());
     }
 
     /**
@@ -3011,8 +2994,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private boolean grantRecoveryPlanks(String why) {
         if (recoveryGrantsUsed >= MAX_RECOVERY_GRANTS) return false;
         if (BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) > 0) return false;
-        EquipmentEvaluator.addToContainer(
-                mob.getInventory(), new ItemStack(Items.OAK_PLANKS, RECOVERY_GRANT_PLANKS));
+        BridgeBlocks.grantPlanks(mob, RECOVERY_GRANT_PLANKS);
         recoveryGrantsUsed++;
         markProgress();          // fresh work window; the planks are placed from next tick
         trace("GRANT {} planks #{}/{} ({})", RECOVERY_GRANT_PLANKS, recoveryGrantsUsed, MAX_RECOVERY_GRANTS, why);

@@ -855,6 +855,8 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
 
     /** True only while {@link TrainRecoveryGoal} jumps this mob aboard and walks it in from the edge. Never saved. */
     private boolean boarding;
+    /** Bridging a hole in a carriage's floor; see {@link #setBuildingOverHole}. */
+    private boolean buildingOverHole;
 
     /**
      * True only while {@link FleeFromCategoryGoal} is running this mob away from a Shy
@@ -2149,6 +2151,18 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      */
     public void setBoarding(boolean boarding) {
         this.boarding = boarding;
+    }
+
+    /**
+     * Set while this mob is bridging a hole in a carriage's floor
+     * ({@link games.brennan.playermob.entity.goal.AdvanceCarriageGoal} and its siblings), so others wait for it.
+     */
+    public void setBuildingOverHole(boolean buildingOverHole) {
+        this.buildingOverHole = buildingOverHole;
+    }
+
+    public boolean isBuildingOverHole() {
+        return this.buildingOverHole;
     }
 
     @Override
