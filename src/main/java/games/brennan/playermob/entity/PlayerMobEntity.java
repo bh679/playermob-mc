@@ -1045,6 +1045,8 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         // MOVE/LOOK. Priority 0 guarantees it always wins that slot the instant it's on fire.
         // No-op unless on fire. See FireBucketGoal.
         this.goalSelector.addGoal(0, new FireBucketGoal(this, /* speed */ 1.4)); // sprint to water — it's on fire
+        // Standing on magma, a campfire or the like: step off before anything else. See HurtfulGround.
+        this.goalSelector.addGoal(0, new games.brennan.playermob.entity.goal.LeaveHurtfulGroundGoal(this));
         // An explicit player order (/playermob order ...) overrides autonomous behaviour.
         // Added before the other priority-1 goals so it wins the MOVE/LOOK slot while it runs;
         // no-op (canUse false) whenever there's no pending order, so normal AI is unaffected.
@@ -1257,6 +1259,13 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
                 refreshCarriedGear();
             }
         }
+    }
+
+    private final HurtfulGround hurtfulGround = new HurtfulGround(this);
+
+    /** How this mob deals with ground that hurts it. */
+    public HurtfulGround hurtfulGround() {
+        return hurtfulGround;
     }
 
     /** Longer than this in one tick (blocks) is a teleport, not a step. */
@@ -1630,6 +1639,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         }
         // A blow landed a few ticks ago may now be due a response — see armRetaliation.
         releasePendingRetaliation();
+        hurtfulGround.tick();
 
         LivingEntity target = getTarget();
         // The mob dropping a target for its OWN reasons (climbing back onto a train, or a
