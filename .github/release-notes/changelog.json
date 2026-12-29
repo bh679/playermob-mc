@@ -1913,6 +1913,35 @@
       "released": false,
       "released_in": null,
       "released_at": null
+    },
+    {
+      "id": "look-where-placing",
+      "version": "0.162.0",
+      "type": "fix",
+      "title": "Mobs look where they place",
+      "summary": "PlayerMobs now turn and look at the spot before they place a block, TNT, water or fire, just like real players. Blocks no longer appear behind their backs.",
+      "highlights": [
+        "Mobs look down at their feet when building a tower",
+        "Mobs stepping off the train tracks lay one block at a time"
+      ],
+      "pr": 318,
+      "date": "2026-12-28",
+      "released": false,
+      "released_in": null,
+      "released_at": null
+    },
+    {
+      "id": "pickup-equip-pause",
+      "version": "0.162.0",
+      "type": "feat",
+      "title": "Player mobs take a moment to put on what they pick up",
+      "summary": "A player mob that picks armour, a shield or a better weapon off the ground no longer wears it instantly. It opens its inventory, takes a moment, then puts it on. Mobs with a quick Quickswap are faster at it.",
+      "highlights": [],
+      "pr": 320,
+      "date": "2026-12-29",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }

@@ -73,6 +73,8 @@ public final class FlintAndSteelIgniteGoal extends Goal implements DescribableGo
      * quick-reacting mob abandon the approach sooner, which is backwards.
      */
     private static final int WALK_TIMEOUT_TICKS = 100;
+    /** Give up on a target it can't keep its eyes on within this. */
+    private static final int AIM_TIMEOUT_TICKS = 60;
     /**
      * Pause before this goal re-arms after a failed attempt, so it doesn't thrash the combat slot.
      * The neutral (reaction 5) baseline — {@link #fail()} scales it.
@@ -91,6 +93,7 @@ public final class FlintAndSteelIgniteGoal extends Goal implements DescribableGo
     private Mode mode = Mode.COMBAT;
     private BlockPos firePos;
     private int waitTicks;
+    private int aimTicks;
     private int walkTicks;
     private int cooldown;
 
@@ -238,6 +241,7 @@ public final class FlintAndSteelIgniteGoal extends Goal implements DescribableGo
             return;
         }
         phase = Phase.IGNITE;
+        aimTicks = 0;
     }
 
     /** Right-click the up face of the block below the target, exactly as a player would. */
@@ -249,11 +253,17 @@ public final class FlintAndSteelIgniteGoal extends Goal implements DescribableGo
             enterSwapOut();
             return;
         }
-        mob.getLookControl().setLookAt(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        if (!mob.placementAim().aimAtCell(spot)) {
+            if (++aimTicks > AIM_TIMEOUT_TICKS) {
+                enterSwapOut();       // it won't keep still long enough to be lit
+            }
+            return;
+        }
         // The block the target stands ON is the one that gets clicked; the fire lands on its up face,
         // i.e. inside the target's own block.
         CommandedUse.performOnFace(mob, spot.below(), Direction.UP);
         mob.swing(InteractionHand.MAIN_HAND);
+        mob.placementAim().placed("fire");
 
         if (!isFire(mob.level().getBlockState(spot))) {
             // Vanilla refused the light (rain, an unsuitable surface). A player's wouldn't have worked

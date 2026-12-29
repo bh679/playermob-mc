@@ -63,6 +63,8 @@ public final class DouseFireInPathGoal extends Goal implements DescribableGoal {
     private BlockPos firePos;
     /** Where the water went, while the mob is about to scoop it back up. */
     private BlockPos waterPos;
+    /** Whether the head is on the fire this tick. */
+    private boolean looking;
     private int waitTicks;
     /** A fire the mob failed to notice, and the tick that lapse expires. */
     private BlockPos ignoredPos;
@@ -135,7 +137,7 @@ public final class DouseFireInPathGoal extends Goal implements DescribableGoal {
     @Override
     public void tick() {
         if (firePos != null && phase != Phase.PICKUP) {
-            mob.getLookControl().setLookAt(firePos.getX() + 0.5, firePos.getY() + 0.5, firePos.getZ() + 0.5);
+            looking = mob.placementAim().aimAtBlock(firePos);
         }
         switch (phase) {
             case HESITATE -> tickHesitate();
@@ -179,9 +181,13 @@ public final class DouseFireInPathGoal extends Goal implements DescribableGoal {
             phase = Phase.DONE;
             return;
         }
+        if (!looking) {
+            return;
+        }
         mob.swing(InteractionHand.MAIN_HAND);
         if (mob.getMainHandItem().is(Items.WATER_BUCKET)) {
             WaterBucketUse.empty(mob, firePos);
+            mob.placementAim().placed("douse");
             waterPos = firePos.immutable();
             phase = Phase.PICKUP;
             waitTicks = bucketSwapTicks();
@@ -196,11 +202,13 @@ public final class DouseFireInPathGoal extends Goal implements DescribableGoal {
 
     /** Scoop the water back, so the mob doesn't leave a puddle where the fire was. */
     private void tickPickup() {
-        if (--waitTicks > 0) {
+        boolean onWater = waterPos == null || mob.placementAim().aimAtBlock(waterPos);
+        if (--waitTicks > 0 || !onWater) {
             return;
         }
         if (waterPos != null && !mob.level().getFluidState(waterPos).isEmpty()) {
             WaterBucketUse.fill(mob, waterPos);
+            mob.placementAim().placed("scoop");
         }
         waterPos = null;
         phase = Phase.SWAP_OUT;
