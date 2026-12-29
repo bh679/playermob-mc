@@ -510,6 +510,8 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     private final FightConsumables fightConsumables = new FightConsumables();
     /** Server: books this mob finished reading, burning where it dropped them. */
     private final BookBurner bookBurner = new BookBurner();
+    /** Server: the moment between picking gear up off the ground and putting it on. */
+    private final PickupEquipDelay pickupEquipDelay = new PickupEquipDelay();
     /** Server: players with this mob's inventory menu open — reading waits until it's closed. */
     private int menuViewers;
 
@@ -1573,12 +1575,20 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     private void refreshActivity() {
         if (level().isClientSide()) return;
         MobActivity next = MobActivity.resolve(PlayerMobConfig.activityAnimations(), isAlive(),
-            openContainerPos != null, trading, getTarget() != null, loadoutPulseTicks, idleBrowsing,
+            openContainerPos != null, trading, getTarget() != null, inventoryLookTicks(), idleBrowsing,
             readingBook, writingBook);
         byte wire = (byte) next.ordinal();
         if (this.entityData.get(DATA_ACTIVITY) != wire) {
             this.entityData.set(DATA_ACTIVITY, wire);
         }
+    }
+
+    /**
+     * Ticks the mob should show its inventory open for: the gear-change pulse, or at least one
+     * while it stands with a picked-up piece it has not put on yet ({@link PickupEquipDelay}).
+     */
+    private int inventoryLookTicks() {
+        return pickupEquipDelay.isPending() ? Math.max(1, loadoutPulseTicks) : loadoutPulseTicks;
     }
 
     private void tickActivityBlend() {
@@ -1718,6 +1728,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         }
         if (!level().isClientSide()) {
             bookBurner.tick();
+            tickPickupEquipDelay();
         }
         refreshActivity();
 
@@ -4456,7 +4467,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             return finishPickup(itemEntity, stack, reconcileWeaponPickup(cat, stack));
         }
         if (wouldEquipArmor(stack)) {
-            return finishPickup(itemEntity, stack, equipArmorUpgrade(stack));
+            return finishPickup(itemEntity, stack, pickUpArmorUpgrade(stack));
         }
         if (wantsAsAmmo(stack)
                 || ItemPickupPolicy.isValuable(stack)
@@ -4561,7 +4572,19 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     private boolean wouldEquipArmor(ItemStack stack) {
         if (!ItemPickupPolicy.isArmorOrShield(stack)) return false;
         EquipmentSlot slot = getEquipmentSlotForItem(stack);
-        return EquipmentEvaluator.shouldReplace(stack, getItemBySlot(slot));
+        if (!EquipmentEvaluator.shouldReplace(stack, getItemBySlot(slot))) return false;
+        // A piece picked up a moment ago and not yet on counts as worn, so the mob does not
+        // also take a second piece that is no better.
+        if (pickupEquipDelay.isPending()) {
+            for (ItemStack queued : pickupEquipDelay.queuedEquips()) {
+                if (ItemPickupPolicy.isArmorOrShield(queued)
+                        && getEquipmentSlotForItem(queued) == slot
+                        && !EquipmentEvaluator.shouldReplace(stack, queued)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /**
@@ -4661,10 +4684,12 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     }
 
     /**
-     * Keep only the best of {@code cat}: if {@code picked} beats the current
-     * best, drop the displaced one and stash the newcomer; otherwise leave it
-     * on the ground. Then make sure the mob isn't left empty-handed (idle → best
-     * melee; the attack goal re-picks the situational weapon during combat).
+     * Keep only the best of {@code cat}: if {@code picked} beats the current best, take it into
+     * the backpack and, after the mob's pickup pause ({@link PickupEquipDelay}), drop the displaced
+     * one and make sure the mob isn't left empty-handed (idle → best melee; the attack goal
+     * re-picks the situational weapon during combat). Otherwise leave it on the ground. The old
+     * weapon stays where it is until the pause ends. With no free backpack slot there is nowhere
+     * to hold the newcomer, so the swap happens at once.
      *
      * @return 1 if taken, 0 if {@code picked} wasn't an upgrade
      */
@@ -4673,20 +4698,110 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         if (best != null && ItemPickupPolicy.compareQuality(picked, best.stack()) <= 0) {
             return 0; // not strictly better — leave it on the ground
         }
-        if (best != null) {
-            removeLocated(best);
-            dropAtLocation(best.stack()); // drop the worse duplicate
-        }
         ItemStack one = picked.copy();
         one.setCount(1);
-        ItemStack leftover = EquipmentEvaluator.addToContainer(this.inventory, one);
+        int free = PickupEquipDelay.firstEmptySlot(this.inventory);
+        if (free == PickupEquipDelay.NOT_FOUND) {
+            swapInWeaponNow(best, one);
+            return 1;
+        }
+        this.inventory.setItem(free, one);
+        if (best != null) {
+            pickupEquipDelay.queueReplaced(best.stack());
+        }
+        pickupEquipDelay.queueEquip(one, rollPickupEquipDelay());
+        refreshActivity(); // inventory open while it sorts the new piece out
+        return 1;
+    }
+
+    /** The no-pause weapon swap: drop the displaced one, stash the newcomer, re-arm, all in one tick. */
+    private void swapInWeaponNow(Located displaced, ItemStack newcomer) {
+        if (displaced != null) {
+            removeLocated(displaced);
+            dropAtLocation(displaced.stack()); // drop the worse duplicate
+        }
+        ItemStack leftover = EquipmentEvaluator.addToContainer(this.inventory, newcomer);
         if (!leftover.isEmpty()) dropAtLocation(leftover);
 
         if (getTarget() == null || getMainHandItem().isEmpty()) {
             equipBestMeleeInHand();
         }
         notifyLoadoutChanged();
+    }
+
+    /**
+     * Take one of {@code found} (armor/shield) off the ground as an upgrade: into the backpack
+     * now, onto the body after the mob's pickup pause. With no free backpack slot it is worn at once.
+     *
+     * @return 1 if taken, 0 if it turned out not to be an upgrade
+     */
+    private int pickUpArmorUpgrade(ItemStack found) {
+        if (!wouldEquipArmor(found)) return 0;
+        int free = PickupEquipDelay.firstEmptySlot(this.inventory);
+        if (free == PickupEquipDelay.NOT_FOUND) {
+            return equipArmorUpgrade(found);
+        }
+        ItemStack piece = found.copy();
+        piece.setCount(1); // equipment slots hold a single piece
+        this.inventory.setItem(free, piece);
+        pickupEquipDelay.queueEquip(piece, rollPickupEquipDelay());
+        refreshActivity(); // inventory open while it sorts the new piece out
         return 1;
+    }
+
+    /** How long this mob takes to put on what it just picked up: its Quickswap speed over the swap window. */
+    private int rollPickupEquipDelay() {
+        return reactRoll(ReactionChannel.ITEMS,
+            PickupEquipDelay.MIN_DELAY_TICKS, PickupEquipDelay.MAX_DELAY_TICKS);
+    }
+
+    /** Server tick: count the pickup pause down and put the picked-up gear on when it ends. */
+    private void tickPickupEquipDelay() {
+        if (pickupEquipDelay.hasLoadedSlots()) {
+            pickupEquipDelay.resolveLoaded(this.inventory, rollPickupEquipDelay());
+        }
+        // Hands busy (eating, drinking, drawing a bow, blocking): finish that first.
+        if (isUsingItem()) return;
+        if (pickupEquipDelay.tick()) {
+            equipPickedUpGear();
+        }
+    }
+
+    /**
+     * The end of the pickup pause: let go of the weapons the new ones replace, wear the armour
+     * and shields that are still an upgrade, and re-arm. A piece that was moved out of the
+     * backpack, used or dropped during the pause is skipped.
+     */
+    private void equipPickedUpGear() {
+        for (ItemStack older : pickupEquipDelay.drainReplaced()) {
+            if (getMainHandItem() == older) {
+                setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+                dropAtLocation(older);
+                continue;
+            }
+            int slot = PickupEquipDelay.slotOf(this.inventory, older);
+            if (slot != PickupEquipDelay.NOT_FOUND) {
+                this.inventory.setItem(slot, ItemStack.EMPTY);
+                dropAtLocation(older);
+            }
+        }
+        for (ItemStack piece : pickupEquipDelay.drainEquips()) {
+            if (!ItemPickupPolicy.isArmorOrShield(piece)) continue; // weapons are drawn below
+            int packSlot = PickupEquipDelay.slotOf(this.inventory, piece);
+            if (packSlot == PickupEquipDelay.NOT_FOUND) continue;
+            EquipmentSlot slot = getEquipmentSlotForItem(piece);
+            ItemStack worn = getItemBySlot(slot);
+            if (!EquipmentEvaluator.shouldReplace(piece, worn)) continue;
+            // The displaced piece takes the newcomer's backpack slot, so nothing overflows.
+            this.inventory.setItem(packSlot, worn);
+            setItemSlot(slot, piece);
+        }
+        if (getTarget() == null || getMainHandItem().isEmpty()) {
+            equipBestMeleeInHand();
+        }
+        // The inventory was open for the whole pause; it closes now the gear is on, with no
+        // further gear-change pulse.
+        refreshActivity();
     }
 
     /** Clear a located item from wherever it lives (main hand or backpack slot). */
@@ -5074,6 +5189,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     /** Write every PlayerMob custom field to {@code tag}. Version-agnostic (CompoundTag + NbtCompat). */
     private void writeCustomTag(CompoundTag tag) {
         traits.save(tag);
+        pickupEquipDelay.save(tag, this.inventory);
         tag.putInt(games.brennan.playermob.player.ReadingTally.TRAIT_TAG, this.reading);
         tag.putInt(games.brennan.playermob.player.ReadingTally.FOCUS_TAG, this.readingFocus);
         tag.putInt(games.brennan.playermob.player.WritingTally.TRAIT_TAG, this.writing);
@@ -5162,6 +5278,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
     private void readCustomTag(CompoundTag tag) {
         // Traits + feelings; missing keys keep defaults. Legacy *Personality keys ignored.
         traits.load(tag);
+        pickupEquipDelay.load(tag);
         // Reading — missing on saves from before it existed: keep the value (rolled at spawn, or
         // the neutral default for a mob loaded from an old save).
         if (tag.contains(games.brennan.playermob.player.ReadingTally.TRAIT_TAG)) {
