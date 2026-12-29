@@ -14,9 +14,9 @@ import net.minecraft.world.phys.Vec3;
 import java.util.function.Predicate;
 
 //? if >=1.21.1 {
-import static net.minecraft.world.level.pathfinder.PathType.*;
+import net.minecraft.world.level.pathfinder.PathType;
 //?} else {
-/*import static net.minecraft.world.level.pathfinder.BlockPathTypes.*;
+/*import net.minecraft.world.level.pathfinder.BlockPathTypes;
 *///?}
 
 /**
@@ -70,6 +70,26 @@ public final class HurtfulGround {
     /** A mob on a moving train sinks into its floor by up to 0.1, so its feet are read this much higher. */
     private static final double FEET_LIFT = 0.2;
     private static final int COST_CHECK_TICKS = 20;
+
+    // The route search's labels for ground that hurts. Their names differ between versions.
+    //? if >=26 {
+    /*private static final PathType FLOOR = PathType.WALKABLE, BURNS = PathType.FIRE,
+        BESIDE_BURNS = PathType.FIRE_IN_NEIGHBOR, STINGS = PathType.DAMAGING,
+        BESIDE_STINGS = PathType.DAMAGING_IN_NEIGHBOR, WITHERS = PathType.DAMAGE_CAUTIOUS,
+        FREEZES = PathType.POWDER_SNOW;
+    *///?}
+    //? if <26 && >=1.21.1 {
+    private static final PathType FLOOR = PathType.WALKABLE, BURNS = PathType.DAMAGE_FIRE,
+        BESIDE_BURNS = PathType.DANGER_FIRE, STINGS = PathType.DAMAGE_OTHER,
+        BESIDE_STINGS = PathType.DANGER_OTHER, WITHERS = PathType.DAMAGE_CAUTIOUS,
+        FREEZES = PathType.POWDER_SNOW;
+    //?}
+    //? if <1.21.1 {
+    /*private static final BlockPathTypes FLOOR = BlockPathTypes.WALKABLE, BURNS = BlockPathTypes.DAMAGE_FIRE,
+        BESIDE_BURNS = BlockPathTypes.DANGER_FIRE, STINGS = BlockPathTypes.DAMAGE_OTHER,
+        BESIDE_STINGS = BlockPathTypes.DANGER_OTHER, WITHERS = BlockPathTypes.DAMAGE_CAUTIOUS,
+        FREEZES = BlockPathTypes.POWDER_SNOW;
+    *///?}
 
     private final PlayerMobEntity mob;
     /** The immunity the route costs were last set for, or {@code null} before the first time. */
@@ -224,12 +244,13 @@ public final class HurtfulGround {
         //?} else {
         /*var type = WalkNodeEvaluator.getBlockPathTypeStatic(mob.level(), cell.mutable());
         *///?}
-        return switch (type) {
-            case WALKABLE, DANGER_FIRE, DANGER_OTHER -> Ground.SAFE;
-            case DAMAGE_FIRE -> Ground.FIRE;
-            case DAMAGE_OTHER, DAMAGE_CAUTIOUS, POWDER_SNOW -> Ground.OTHER;
-            default -> Ground.NO_FOOTING;
-        };
+        if (type == FLOOR || type == BESIDE_BURNS || type == BESIDE_STINGS) {
+            return Ground.SAFE;
+        }
+        if (type == BURNS) {
+            return Ground.FIRE;
+        }
+        return type == STINGS || type == WITHERS || type == FREEZES ? Ground.OTHER : Ground.NO_FOOTING;
     }
 
     // ---- Routes -----------------------------------------------------------
@@ -239,12 +260,12 @@ public final class HurtfulGround {
             return;
         }
         costedFireProof = fireProof;
-        mob.setPathfindingMalus(DAMAGE_FIRE, cost(Ground.FIRE, fireProof));
-        // Beside a fire: vanilla's 8, or nothing for a mob fire can't hurt.
-        mob.setPathfindingMalus(DANGER_FIRE, fireProof ? 0.0F : DANGER_FIRE.getMalus());
-        mob.setPathfindingMalus(DAMAGE_OTHER, cost(Ground.OTHER, fireProof));
-        mob.setPathfindingMalus(DAMAGE_CAUTIOUS, cost(Ground.OTHER, fireProof));
-        mob.setPathfindingMalus(POWDER_SNOW, cost(Ground.OTHER, fireProof));
+        mob.setPathfindingMalus(BURNS, cost(Ground.FIRE, fireProof));
+        // Beside a fire: vanilla's own cost, or nothing for a mob fire can't hurt.
+        mob.setPathfindingMalus(BESIDE_BURNS, fireProof ? 0.0F : BESIDE_BURNS.getMalus());
+        mob.setPathfindingMalus(STINGS, cost(Ground.OTHER, fireProof));
+        mob.setPathfindingMalus(WITHERS, cost(Ground.OTHER, fireProof));
+        mob.setPathfindingMalus(FREEZES, cost(Ground.OTHER, fireProof));
     }
 
     /**
@@ -257,7 +278,7 @@ public final class HurtfulGround {
         int kept = 0;
         for (int i = 0; i < count; i++) {
             Node step = steps[i];
-            if (step.type == DAMAGE_OTHER && isSolid(mob, new BlockPos(step.x, step.y, step.z))) {
+            if (step.type == STINGS && isSolid(mob, new BlockPos(step.x, step.y, step.z))) {
                 continue;
             }
             steps[kept++] = step;
