@@ -1896,6 +1896,23 @@
       "released": false,
       "released_in": null,
       "released_at": null
+    },
+    {
+      "id": "dig-through-bank",
+      "version": "0.161.0",
+      "type": "fix",
+      "title": "Fallen mobs dig their way back to the train",
+      "summary": "Player mobs that fell off the Dungeon Train could get stuck behind a bank of dirt beside the track, walking into it forever. Now they dig a gap through it and jump back aboard.",
+      "highlights": [
+        "Mobs dig through dirt beside the track to reach the train",
+        "If they can't dig, they build up and climb over low banks",
+        "With mobGriefing off, they still don't dig"
+      ],
+      "pr": 319,
+      "date": "2026-12-29",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
