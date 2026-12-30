@@ -1,24 +1,24 @@
-# Holes in the train floor: test results (v0.163.1)
+# Holes in the train floor: test results (v0.164.1)
 
-Moving Dungeon Train, NeoForge 1.21.1, fresh world per run. "Before" is main v0.161.1.
+Moving Dungeon Train, NeoForge 1.21.1, fresh world per run. "Before" is main v0.161.1. "Now" is v0.163.1 (6 to 8 runs) and v0.164.1 (2 runs), which only adds the merge of main v0.164.0. v0.164.2 is the same code as v0.164.1.
 
-| Check | Before | v0.163.1 |
+| Check | Before | Now |
 |---|---|---|
-| Fell into the hole after a real creeper blast | 492 falls, 216 mobs, 9 runs | 5 falls, 144 mobs, 6 runs |
-| Thrown into it by the blast itself | 5 falls, 216 mobs | 7 falls, 144 mobs |
-| Full-width cut hole, 4 long: got across | 21 of 90 | 30 of 30, 2 falls |
+| Fell into the hole after a real creeper blast | 492 falls, 216 mobs, 9 runs | 6 falls, 192 mobs, 8 runs |
+| Thrown into it by the blast itself | 5 falls, 216 mobs | 8 falls, 192 mobs |
+| Full-width cut hole, 4 long: got across | 21 of 90 | 45 of 45, 2 falls |
 | Jumps in the jump test landed | - | 96 of 96 |
-| Cut hole with floor beside it: walked round | 90 of 90 | 30 of 30 |
+| Cut hole with floor beside it: walked round | 90 of 90 | 45 of 45 |
 | Climbing out of a hole | 47 of 48 | 16 of 16 |
 | Stepped off the side, back aboard at the end | 75 of 96 | 18 of 24 |
 | Boarded together, off again within 2 s | 1 of 93 landings | 2 of 37 landings |
-| Still aboard 5 s after a gap crossing | 243 of 243 | 172 of 172 |
+| Still aboard 5 s after a gap crossing | 243 of 243 | 247 of 247 |
 
-"Thrown" is a fall within about 2 s of the blast. At least 3 of the 5 later falls were mobs bowing beside the open hole.
+"Thrown" is a fall within about 2 s of the blast. At least 3 of the 6 later falls were mobs bowing beside the open hole.
 
 ## Bridging with real blocks
 
-One mob, movement 0, building 5, full-width hole 4 long. Two runs, same result in both.
+One mob, movement 0, building 5, full-width hole 4 long. Three runs, same result in all.
 
 | Mob and room | What it did | Seconds |
 |---|---|---|
@@ -29,17 +29,30 @@ One mob, movement 0, building 5, full-width hole 4 long. Two runs, same result i
 | Plank walls | took 4 wall blocks at head height | 11 |
 | Nothing in the room | took wood from the end wall | 11 |
 | Stone walls, no pickaxe | left the stone, took wood | 11 |
-| Nothing in the carriage, logs in the one behind | went back, returned, crossed | 67 |
+| Nothing in the carriage, logs in the one behind | went back, returned, crossed | 67 to 70 |
 | Backpack full of other things | stayed at the edge | - |
 | `mobGriefing` off | broke and built nothing, stayed at the edge | - |
 | 6 mobs, plank walls | all crossed, no falls | 17 to 31 |
 
 No floor or low wall block was missing afterwards in any case.
 
+## Server load
+
+CPU samples of the server while 24 mobs meet a blast, main v0.163.0 and v0.163.1 at the same time. Lower is lighter. The Mac was busy with other games, so single numbers vary a lot.
+
+| Pair | main | v0.163.1 | Of which PlayerMob code: main | v0.163.1 |
+|---|---|---|---|---|
+| 1 (Mac overloaded) | 558 | 975 | 115 | 364 |
+| 2 | 657 | 615 | 277 | 243 |
+| 3 | 853 | 714 | 414 | 285 |
+| 4 | 830 | 878 | 291 | 327 |
+
+The new hole and block code took at most 29 of 878 samples.
+
 ## Build and loaders
 
-- 1197 unit tests on each of 4 versions: 0 failed, 8 skipped on 1.21.11 and on 26.2. `chiseledBuild` passes for all 8 jars.
-- Start, summon, fight, no errors: NeoForge 1.21.1, Fabric 1.21.1 and Fabric 26.2 with a client; Forge 1.20.1 server.
+- 1200 unit tests (v0.164.1) on each of 4 versions: 0 failed, 8 skipped on 1.21.11 and on 26.2. `chiseledBuild` passes for all 8 jars.
+- Start, summon, fight, no errors (v0.163.1): NeoForge 1.21.1, Fabric 1.21.1 and Fabric 26.2 with a client; Forge 1.20.1 server.
 
 Not covered:
 - Forge 1.21.1 in game (needs a real install), Fabric 1.21.11 and NeoForge 26.2 in game. Their jars build.
