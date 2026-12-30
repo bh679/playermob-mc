@@ -390,6 +390,8 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
     private static final int HOLE_REACH = 2;
     /** How far from its eyes a mob in a hole breaks a block, squared. */
     private static final double BREAK_REACH_SQR = 3.5 * 3.5;
+    /** How far below the floor of the train the ground may be for a mob to drop off beside it. */
+    private static final int SIDE_DROP = 6;
     /** Half a block and half a mob, and a little for the block going down ahead of its owner. */
     private static final double TAKEN_DISTANCE = 0.95;
     /** A mob on a moving train sinks into what it stands on by up to 0.1. */
@@ -543,12 +545,24 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         HoleSideWay.Way way = HoleSideWay.find(
                 (x, y, z) -> !level.getBlockState(cell.set(x, y, z)).getCollisionShape(level, cell).isEmpty(),
                 deck, feet, pos -> level.getBlockState(pos).getDestroySpeed(level, pos) >= 0 && mayBreak.test(pos),
-                pos -> !isClearOfMobs(self, level, ship, pos));
+                pos -> !isClearOfMobs(self, level, ship, pos),
+                z -> hasGroundUnder(level, ship.shipToWorld(new Vector3d(feet.getX() + 0.5, deck.floorY(), z + 0.5))));
         if (way == null) {
             return null;
         }
         Vector3d to = ship.shipToWorld(new Vector3d(feet.getX() + 0.5, deck.floorY(), way.toZ() + 0.5));
         return new TrainEnvironment.SideWay(way.next(), new Vec3(to.x, to.y, to.z));
+    }
+
+    /** Ground near enough below to climb back from; the track also runs over deep valleys and the void. */
+    private static boolean hasGroundUnder(ServerLevel level, Vector3d at) {
+        BlockPos.MutableBlockPos cell = BlockPos.containing(at.x, at.y, at.z).mutable();
+        for (int i = 0; i < SIDE_DROP; i++, cell.move(0, -1, 0)) {
+            if (!level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Vec3 inShip(ManagedShip ship, Vec3 world) {
