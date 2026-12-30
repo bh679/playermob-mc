@@ -1986,6 +1986,21 @@
       "released": true,
       "released_in": "v0.164.0",
       "released_at": "2026-12-30T11:16:20Z"
+    },
+    {
+      "id": "fallen-mobs-make-room",
+      "version": "0.165.0",
+      "type": "fix",
+      "title": "Mobs that fall off together climb back aboard",
+      "summary": "When several mobs left a moving train together, about half got stuck beside it. Now nearly all of them climb back on.",
+      "highlights": [
+        "Mobs no longer get in each other's way while they build.",
+        "Mobs no longer get stuck on carpets and mushrooms, or under a low ceiling."
+      ],
+      "date": "2026-12-30",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
