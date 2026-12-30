@@ -47,6 +47,17 @@ final class BridgeBlocks {
         return total;
     }
 
+    /** False if the backpack is too full to take even one more block for a bridge. */
+    static boolean hasRoomForMore(Container backpack) {
+        for (int i = 0; i < backpack.getContainerSize(); i++) {
+            ItemStack stack = backpack.getItem(i);
+            if (stack.isEmpty() || (isUsable(stack) && stack.getCount() < stack.getMaxStackSize())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Makes one log into planks. False if there is no log, or no room for the planks. */
     static boolean makePlanks(Container backpack) {
         for (int i = 0; i < backpack.getContainerSize(); i++) {

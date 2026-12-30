@@ -143,8 +143,7 @@ final class DeckHoleCrossing {
             return false;
         }
         if (!building && isSomeoneBuilding()) {
-            ticksWithoutProgress = 0;
-            mob.getNavigation().stop();
+            waitHere();
             return true;
         }
         if (!jumps && BridgeBlocks.supply(mob.getInventory()) < hole.length()) {
@@ -176,12 +175,11 @@ final class DeckHoleCrossing {
             someoneFetching = isSomeoneFetching();
         }
         if (someoneFetching) {
-            ticksWithoutProgress = 0;
-            mob.getNavigation().stop();
+            waitHere();
             return true;
         }
         BridgeErrand errand = mob.bridgeErrand();
-        if (errand.mayStart(mob.tickCount)) {
+        if (errand.mayStart(mob.tickCount) && BridgeBlocks.hasRoomForMore(mob.getInventory())) {
             trace("SHORT {} has={}", hole, BridgeBlocks.supply(mob.getInventory()));
             errand.start(hole, mob.tickCount);
         } else {
@@ -192,6 +190,13 @@ final class DeckHoleCrossing {
         }
         reset();
         return false;
+    }
+
+    /** Waits for the mob that is seeing to the hole. Held steady: the crowd coming up behind would push it in. */
+    private void waitHere() {
+        ticksWithoutProgress = 0;
+        mob.getNavigation().stop();
+        holdSteady(true);
     }
 
     private boolean isSomeoneFetching() {

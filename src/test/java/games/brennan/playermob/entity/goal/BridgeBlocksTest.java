@@ -51,6 +51,13 @@ class BridgeBlocksTest {
     }
 
     @Test
+    void aBackpackFullOfOtherThingsHasNoRoomForBlocks() {
+        assertFalse(BridgeBlocks.hasRoomForMore(new SimpleContainer(new ItemStack(Items.STICK, 1), new ItemStack(Items.OAK_LOG, 64))));
+        assertTrue(BridgeBlocks.hasRoomForMore(new SimpleContainer(new ItemStack(Items.STICK, 64), new ItemStack(Items.COBBLESTONE, 63))));
+        assertTrue(BridgeBlocks.hasRoomForMore(new SimpleContainer(new ItemStack(Items.STICK, 64), ItemStack.EMPTY)));
+    }
+
+    @Test
     void logsComeFirstThenMoreOfTheSameThenTheRest() {
         SimpleContainer pack = new SimpleContainer(new ItemStack(Items.COBBLESTONE, 2), ItemStack.EMPTY);
         assertEquals(BridgeBlockPriority.LOG, rank(pack, new ItemStack(Items.BIRCH_LOG)));
