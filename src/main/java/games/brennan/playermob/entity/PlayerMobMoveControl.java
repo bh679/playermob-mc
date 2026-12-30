@@ -73,6 +73,8 @@ public final class PlayerMobMoveControl extends MoveControl {
         float faceYaw = CreakingFearPolicy.yawOf(faced.getX() - mob.getX(), faced.getZ() - mob.getZ());
         mob.setYRot(rotlerp(mob.getYRot(), faceYaw, FACING_TURN));
         mob.setYBodyRot(mob.getYRot());
+        // The head too, and last: anything that set another look target this tick loses to this.
+        mob.getLookControl().setLookAt(faced, 30.0F, 30.0F);
         if (this.operation != Operation.MOVE_TO) {
             if (this.operation != Operation.JUMPING || mob.onGround()) this.operation = Operation.WAIT;
             mob.setZza(0.0F);

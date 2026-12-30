@@ -284,7 +284,13 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
             return;
         }
         leap.trackCarry(mob);
-        mob.getLookControl().setLookAt(target.x, target.y, target.z);
+        // Walking to the gap from a Creaking, it backs up to the edge watching it, and only turns to
+        // the gap for the hop itself.
+        if (threat != null && threat.isAlive() && CreakingSense.isCreaking(threat) && !mob.getNavigation().isDone()) {
+            mob.keepEyesOn(threat);
+        } else {
+            mob.getLookControl().setLookAt(target.x, target.y, target.z);
+        }
         if (mob.getNavigation().isDone()) {
             // As close to the gap as vanilla can walk (and the carry reading is clean) → hop, but
             // only from the ground: a hop launched mid-air was seen to carry a mob off the side.
