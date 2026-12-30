@@ -1958,6 +1958,18 @@
       "released": false,
       "released_in": null,
       "released_at": null
+    },
+    {
+      "id": "creaking-eyes-on",
+      "version": "0.163.0",
+      "type": "feat",
+      "title": "Mobs keep their eyes on a Creaking",
+      "summary": "A player mob scared of an awake Creaking no longer turns its back on it. It moves away or past with its eyes on the Creaking the whole time, and stops to do nothing else while one is near.",
+      "highlights": [],
+      "date": "2026-12-30",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
