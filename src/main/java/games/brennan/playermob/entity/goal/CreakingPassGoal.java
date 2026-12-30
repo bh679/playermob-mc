@@ -250,6 +250,8 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
         if (!(mob.level() instanceof ServerLevel level)) return;
         phaseTicks++;
         dropCreakingTarget();
+        // It only stops while it is watched: run past it or back off from it with eyes on it.
+        if (phase == Phase.RUN || phase == Phase.HIDE) mob.keepEyesOn(creaking);
         switch (phase) {
             case RUN -> tickRun();
             case HIDE -> tickHide(level);
@@ -276,7 +278,6 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
             PAUSED_UNTIL.put(mob, mob.level().getGameTime() + BOUNDARY_PAUSE);
             return;
         }
-        mob.setSprinting(true);
         if (phaseTicks % REPATH_TICKS == 1 || mob.getNavigation().isDone()) {
             mob.getNavigation().moveTo(next.x, next.y, next.z, RUN_SPEED);
         }
@@ -284,7 +285,6 @@ public final class CreakingPassGoal extends Goal implements DescribableGoal {
 
     /** Back off into the room before the Creaking's, crouch, watch it, and wait for an opening. */
     private void tickHide(ServerLevel level) {
-        mob.getLookControl().setLookAt(creaking, 30.0F, 30.0F);
         boolean inItsRoom = roomsPast() >= 0;
         Vec3 back = TrainConfinement.nextCarriageTarget(mob, -dir);
         // Back off into the carriage before its room; if that can't be done (no carriage behind, a door it

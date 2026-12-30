@@ -1942,6 +1942,35 @@
       "released": true,
       "released_in": "v0.162.0",
       "released_at": "2026-12-30T04:35:29Z"
+    },
+    {
+      "id": "avoid-hurtful-ground",
+      "version": "0.163.0",
+      "type": "feat",
+      "title": "Mobs keep off ground that hurts them",
+      "summary": "Mobs now walk round magma, campfires, fire, berry bushes, wither roses, powder snow and dripstone. When there is no other way they run straight across, and one left standing on such a block steps off at once.",
+      "highlights": [
+        "A mob with fire resistance walks over fire, magma and campfires as normal.",
+        "Frost Walker boots let a mob stand on magma."
+      ],
+      "pr": 322,
+      "date": "2026-12-30",
+      "released": false,
+      "released_in": null,
+      "released_at": null
+    },
+    {
+      "id": "creaking-eyes-on",
+      "version": "0.163.0",
+      "type": "feat",
+      "title": "Mobs keep their eyes on a Creaking",
+      "summary": "A player mob scared of an awake Creaking no longer turns its back on it. It moves away or past with its eyes on the Creaking the whole time, and leaves its other errands until the Creaking is gone.",
+      "highlights": [],
+      "pr": 324,
+      "date": "2026-12-30",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
