@@ -2,6 +2,7 @@ package games.brennan.playermob.entity.goal;
 
 import games.brennan.playermob.entity.ReactionChannel;
 import games.brennan.playermob.compat.TrainConfinement;
+import games.brennan.playermob.entity.CreakingFearPolicy;
 import games.brennan.playermob.entity.CreakingSense;
 import games.brennan.playermob.entity.PlayerMobEntity;
 import games.brennan.playermob.entity.Reaction;
@@ -106,9 +107,11 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
 
     @Override
     public boolean canUse() {
+        // Back to its tasks for a moment after a flee, except with a Creaking it is scared of still
+        // about: turning its back on that one is what lets it move.
         if (cooldownTicks > 0) {
             cooldownTicks--;
-            return false;
+            if (!mob.fearedCreakingNear()) return false;
         }
         LivingEntity candidate = mob.nearestWhereReaction(Reaction.FLEE, detectRange);
         if (candidate == null || inFloorHole.mustReboard()) return false;
@@ -167,7 +170,9 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
         switch (phase) {
             case FLEE -> {
                 mob.setCrouching(false);
-                if (dist >= fleeDistance) {
+                // From a Creaking it keeps backing off until it is out of the Creaking's reach, not
+                // just out of arm's length: stopping short leaves it stuck staring.
+                if (dist >= (watched ? CreakingFearPolicy.FEAR_RANGE + 2.0 : fleeDistance)) {
                     // Opened up enough → hide and peek.
                     mob.getNavigation().stop();
                     phase = Phase.HIDE;
@@ -185,7 +190,7 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
             case HIDE -> {
                 mob.getNavigation().stop();
                 mob.setCrouching(true);
-                hideTicksLeft--;
+                if (!watched) hideTicksLeft--;   // it never looks away from a Creaking it still fears
                 if (dist <= fleeDistance - RETURN_TO_FLEE_MARGIN) {
                     phase = Phase.FLEE; // threat closing back in — bolt further away
                     mob.setCrouching(false);

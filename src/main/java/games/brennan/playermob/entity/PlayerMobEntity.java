@@ -1346,10 +1346,12 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         if (getTarget() != null && !PlayerMobTotemHooks.mayHurt(this)) super.setTarget(null);
     }
 
-    /** No new target while the mob keeps a vow not to hurt anything. */
+    /** No new target while the mob keeps a vow not to hurt anything, and never a Creaking it fears. */
     @Override
     public void setTarget(LivingEntity target) {
         if (target != null && !level().isClientSide() && !PlayerMobTotemHooks.mayHurt(this)) return;
+        // A Creaking it is scared of can't be hurt: it is never taken on as a target.
+        if (target != null && !level().isClientSide() && fearsCreaking(target)) return;
         super.setTarget(target);
     }
 
@@ -2820,6 +2822,22 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             && creaking.getTarget().distanceToSqr(this) <= CreakingFearPolicy.FEAR_RANGE * CreakingFearPolicy.FEAR_RANGE;
         int sinceHit = lastAttacker == entity ? tickCount - lastAttackerTick : Integer.MAX_VALUE;
         return CreakingFearPolicy.fears(hunting, sinceHit, distance);
+    }
+
+    /** {@link #fearedCreakingNear} is looked up afresh at most this often (ticks). */
+    private static final int FEARED_CREAKING_RECHECK = 10;
+    private int fearedCreakingCheckedAt = -10000;
+    private boolean fearedCreakingNear;
+
+    /** Whether a Creaking this mob is scared of ({@link #fearsCreaking}) is about. Cheap to ask every tick. */
+    public boolean fearedCreakingNear() {
+        if (tickCount - fearedCreakingCheckedAt >= FEARED_CREAKING_RECHECK) {
+            fearedCreakingCheckedAt = tickCount;
+            fearedCreakingNear = games.brennan.playermob.PlayerMobConfig.creakingHunt()
+                && !level().getEntities(this, getBoundingBox().inflate(CreakingFearPolicy.FEAR_RANGE),
+                    e -> e.isAlive() && fearsCreaking(e)).isEmpty();
+        }
+        return fearedCreakingNear;
     }
 
     /**
