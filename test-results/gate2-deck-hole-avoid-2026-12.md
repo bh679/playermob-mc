@@ -1,6 +1,6 @@
 # Holes in the train floor: test results (v0.164.1)
 
-Moving Dungeon Train, NeoForge 1.21.1, fresh world per run. "Before" is main v0.161.1. "Now" is v0.163.1 (6 to 8 runs) and v0.164.1 (2 runs), which only adds the merge of main v0.164.0. v0.164.2 is the same code as v0.164.1.
+Moving Dungeon Train, NeoForge 1.21.1, fresh world per run. "Before" is main v0.161.1. "Now" is v0.163.1 (8 runs), plus 2 runs of v0.164.1, which only adds the merge of main v0.164.0. Rows for jumps, climbing out, stepping off and boarding together are v0.163.1 only. v0.164.2 is the same code as v0.164.1.
 
 | Check | Before | Now |
 |---|---|---|
@@ -25,16 +25,16 @@ One mob, movement 0, building 5, full-width hole 4 long. Three runs, same result
 | 6 cobblestone | used 4, 2 left | 3 |
 | 2 logs | made planks from one | 5 |
 | 1 plank, log and stone near | took the log first | 9 |
-| 2 cobblestone and a pickaxe, more near | took more cobblestone | 11 |
-| Plank walls | took 4 wall blocks at head height | 11 |
+| 2 cobblestone and a pickaxe, more near | took wood from the end wall first, as wood ranks above more of the same | 11 |
+| Plank walls | took wood from the end wall first | 11 |
 | Nothing in the room | took wood from the end wall | 11 |
 | Stone walls, no pickaxe | left the stone, took wood | 11 |
 | Nothing in the carriage, logs in the one behind | went back, returned, crossed | 67 to 70 |
 | Backpack full of other things | stayed at the edge | - |
 | `mobGriefing` off | broke and built nothing, stayed at the edge | - |
-| 6 mobs, plank walls | all crossed, no falls | 17 to 31 |
+| 6 mobs, plank walls | took 8 wall blocks at head height; all crossed, no falls | 17 to 31 |
 
-No floor or low wall block was missing afterwards in any case.
+No floor or low side wall block was missing afterwards in any case. One earlier run (v0.162.4) took more cobblestone, and plank walls at head height, in the rooms with cobblestone near and with plank walls.
 
 ## Server load
 
