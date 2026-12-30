@@ -7,18 +7,14 @@ import games.brennan.playermob.compat.DeckHole;
 import games.brennan.playermob.compat.GameRuleCompat;
 import games.brennan.playermob.compat.PlayerMobContainerHooks;
 import games.brennan.playermob.compat.TrainConfinement;
-import games.brennan.playermob.entity.EquipmentEvaluator;
 import games.brennan.playermob.entity.MiningMath;
 import games.brennan.playermob.entity.PlayerMobEntity;
 import games.brennan.playermob.entity.ReactionChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -26,7 +22,6 @@ import org.slf4j.Logger;
 
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -152,13 +147,8 @@ public final class GatherBridgeBlocksGoal extends Goal implements DescribableGoa
         return TrainConfinement.bridgeBlockSource(mob, x -> hole.pastEdge(x + 0.5) < 0, (state, pos) ->
                 mob.isBlockExplored(pos, now) || !PlayerMobContainerHooks.mayBreak(mob, level, pos)
                         ? BridgeBlockPriority.NOT_WANTED
-                        : ranks.computeIfAbsent(state, s -> BridgeBlockPriority.rank(drops(level, s, pos, mob.bestToolFor(s)),
+                        : ranks.computeIfAbsent(state, s -> BridgeBlockPriority.rank(BridgeBlocks.drops(mob, level, s, pos, mob.bestToolFor(s)),
                                 mob.getInventory())));
-    }
-
-    /** What breaking this block with {@code tool} leaves: nothing if the tool is no good for it. */
-    private List<ItemStack> drops(ServerLevel level, BlockState state, BlockPos pos, ItemStack tool) {
-        return MiningMath.canHarvest(state, tool) ? Block.getDrops(state, level, pos, null, mob, tool) : List.of();
     }
 
     // ---- Breaking ---------------------------------------------------------
@@ -248,27 +238,11 @@ public final class GatherBridgeBlocksGoal extends Goal implements DescribableGoa
     }
 
     private void take(BlockState state) {
-        BlockPos pos = source.block();
-        if (mob.level() instanceof ServerLevel level && GameRuleCompat.mobGriefing(level)
-                && PlayerMobContainerHooks.mayBreak(mob, level, pos)) {
-            List<ItemStack> drops = drops(level, state, pos, mob.getMainHandItem());
-            // The block breaks far away in the train's own space, so its sound is played where the mob is.
-            level.playSound(null, mob.blockPosition(), state.getSoundType().getBreakSound(), SoundSource.BLOCKS,
-                    1.0F, 0.85F + mob.getRandom().nextFloat() * 0.1F);
-            if (level.destroyBlock(pos, false, mob)) {
-                drops.forEach(this::pocket);
-                trace("TOOK {} has={}", state.getBlock().getDescriptionId(), BridgeBlocks.supply(mob.getInventory()));
-            }
+        if (mob.level() instanceof ServerLevel level && BridgeBlocks.take(mob, level, source.block())) {
+            trace("TOOK {} has={}", state.getBlock().getDescriptionId(), BridgeBlocks.supply(mob.getInventory()));
         }
-        mob.level().destroyBlockProgress(mob.getId(), pos, -1);
+        mob.level().destroyBlockProgress(mob.getId(), source.block(), -1);
         source = null;
-    }
-
-    private void pocket(ItemStack drop) {
-        ItemStack left = EquipmentEvaluator.addToContainer(mob.getInventory(), drop);
-        if (!left.isEmpty()) {
-            mob.dropAtLocation(left);
-        }
     }
 
     // ---- Shared -----------------------------------------------------------

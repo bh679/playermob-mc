@@ -101,6 +101,16 @@ public final class TrainConfinement {
         return environment.bridgeBlockSource(self, allowedX, rank);
     }
 
+    /** A block to break from down in a hole in the floor, or {@code null}; see {@link TrainEnvironment#holeBlockSource}. */
+    public static BlockPos holeBlockSource(Entity self, AABB carriageBox, TrainEnvironment.BlockRank rank) {
+        return environment.holeBlockSource(self, carriageBox, rank);
+    }
+
+    /** Where that block is now, or {@code null} once out of reach; see {@link TrainEnvironment#holeBlockInReach}. */
+    public static Vec3 holeBlockInReach(Entity self, AABB carriageBox, BlockPos block) {
+        return environment.holeBlockInReach(self, carriageBox, block);
+    }
+
     /**
      * The middle of the deck straight across from {@code self}, or {@code null} if it can't walk there;
      * see {@link TrainEnvironment#deckMiddle}.

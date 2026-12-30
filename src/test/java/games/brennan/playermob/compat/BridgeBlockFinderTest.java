@@ -88,4 +88,44 @@ class BridgeBlockFinderTest {
         assertEquals(new BlockPos(2, 1, 1), source.block());
         assertEquals(new BlockPos(1, 1, 1), source.beside());
     }
+
+    /** From a hole: {@code o} is a cell with no floor, {@code s} stone standing on the floor; everything ranks 2. */
+    private static BlockPos fromHole(BlockPos eye, java.util.function.Predicate<BlockPos> inReach,
+                                     java.util.function.Predicate<BlockPos> clear, String... rows) {
+        BridgeBlockFinder.Cells cells = new BridgeBlockFinder.Cells() {
+            @Override
+            public boolean isSolid(int x, int y, int z) {
+                char c = rows[z].charAt(x);
+                return y == 0 ? c != 'o' : y < 0 || y >= 6 || c == '#' || (c == 's' && y == 1);
+            }
+
+            @Override
+            public int rank(BlockPos pos) {
+                return 2;
+            }
+        };
+        int last = rows[0].length() - 1;
+        return BridgeBlockFinder.findFromHole(cells, new BridgeBlockFinder.Room(
+                new DeckHoleFinder.Deck(0, 0, last, 0, rows.length - 1), 6, x -> x == 0 || x == last), eye, inReach, clear);
+    }
+
+    private static final String[] HOLE = {"#########", "#.......#", "#...oo..#", "#.......#", "#########"};
+
+    @Test
+    void somethingInsideComesBeforeTheFloorEvenIfTheFloorIsNearer() {
+        assertEquals(new BlockPos(7, 1, 2), fromHole(new BlockPos(4, 0, 2), p -> p.getY() < 2, p -> true,
+                "#########", "#.......#", "#...oo.s#", "#.......#", "#########"));
+    }
+
+    @Test
+    void theEdgeOfTheHoleIsTakenIfThereIsNothingElse() {
+        assertEquals(0, fromHole(new BlockPos(4, 0, 2), p -> p.getY() == 0, p -> true, HOLE).getY());
+        assertNull(fromHole(new BlockPos(4, 0, 2), p -> p.getY() == 0, p -> false, HOLE), "somebody stands there");
+    }
+
+    @Test
+    void theLastFloorBeforeTheWallStays() {
+        assertNull(fromHole(new BlockPos(3, 0, 2), p -> p.getY() == 0, p -> true,
+                "#######", "#.ooo.#", "#.ooo.#", "#.ooo.#", "#######"));
+    }
 }

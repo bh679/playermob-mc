@@ -1,13 +1,21 @@
 package games.brennan.playermob.entity.goal;
 
+import games.brennan.playermob.compat.GameRuleCompat;
+import games.brennan.playermob.compat.PlayerMobContainerHooks;
 import games.brennan.playermob.entity.BlockSourcePolicy;
 import games.brennan.playermob.entity.EquipmentEvaluator;
+import games.brennan.playermob.entity.MiningMath;
 import games.brennan.playermob.entity.PlayerMobEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.List;
 
 /** The blocks a mob carries to build its way with. Shared by {@link TrainRecoveryGoal} and {@link DeckHoleCrossing}. */
 final class BridgeBlocks {
@@ -91,8 +99,32 @@ final class BridgeBlocks {
         return -1;
     }
 
-    /** Free planks, for a fallen mob that would otherwise be left behind. Never for a bridge. */
-    static void grantPlanks(PlayerMobEntity mob, int count) {
-        EquipmentEvaluator.addToContainer(mob.getInventory(), new ItemStack(Items.OAK_PLANKS, count));
+    /** What breaking this block with {@code tool} leaves: nothing if the tool is no good for it. */
+    static List<ItemStack> drops(PlayerMobEntity mob, ServerLevel level, BlockState state, BlockPos pos, ItemStack tool) {
+        return MiningMath.canHarvest(state, tool) ? Block.getDrops(state, level, pos, null, mob, tool) : List.of();
+    }
+
+    /**
+     * Breaks a block of the train into the mob's backpack; what doesn't fit drops at its feet. False if it may
+     * not. The block breaks far away in the train's own space, so its sound is played where the mob is.
+     */
+    static boolean take(PlayerMobEntity mob, ServerLevel level, BlockPos pos) {
+        if (!GameRuleCompat.mobGriefing(level) || !PlayerMobContainerHooks.mayBreak(mob, level, pos)) {
+            return false;
+        }
+        BlockState state = level.getBlockState(pos);
+        List<ItemStack> drops = drops(mob, level, state, pos, mob.getMainHandItem());
+        level.playSound(null, mob.blockPosition(), state.getSoundType().getBreakSound(), SoundSource.BLOCKS,
+                1.0F, 0.85F + mob.getRandom().nextFloat() * 0.1F);
+        if (!level.destroyBlock(pos, false, mob)) {
+            return false;
+        }
+        for (ItemStack drop : drops) {
+            ItemStack left = EquipmentEvaluator.addToContainer(mob.getInventory(), drop);
+            if (!left.isEmpty()) {
+                mob.dropAtLocation(left);
+            }
+        }
+        return true;
     }
 }

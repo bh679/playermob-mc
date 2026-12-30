@@ -73,4 +73,18 @@ class BridgeBlocksTest {
         assertEquals(BridgeBlockPriority.NOT_WANTED, rank(pack, new ItemStack(Items.STICK)));
         assertEquals(BridgeBlockPriority.NOT_WANTED, rank(pack, new ItemStack(Items.OAK_LOG)));      // no room
     }
+
+    @Test
+    void besideTheTrackGroundComesBeforeSandAndSandBeforeWhatSomebodyBuilt() {
+        SimpleContainer pack = new SimpleContainer(new ItemStack(Items.COBBLESTONE, 2), ItemStack.EMPTY);
+        assertEquals(BridgeBlockPriority.LOG, BridgeBlockPriority.rankBeside(List.of(new ItemStack(Items.OAK_LOG)), pack, true));
+        assertEquals(BridgeBlockPriority.SAME_AS_CARRIED,
+                BridgeBlockPriority.rankBeside(List.of(new ItemStack(Items.COBBLESTONE)), pack, false));
+        int dirt = BridgeBlockPriority.rankBeside(List.of(new ItemStack(Items.DIRT)), pack, true);
+        int sand = BridgeBlockPriority.rankBeside(List.of(new ItemStack(Items.SAND)), pack, true);
+        int planks = BridgeBlockPriority.rankBeside(List.of(new ItemStack(Items.OAK_PLANKS)), pack, false);
+        assertTrue(BridgeBlockPriority.SAME_AS_CARRIED < dirt && dirt < sand && sand < planks);
+        assertEquals(BridgeBlockPriority.NOT_WANTED, BridgeBlockPriority.rankBeside(List.of(new ItemStack(Items.TORCH)), pack, false));
+        assertEquals(BridgeBlockPriority.NOT_WANTED, BridgeBlockPriority.rankBeside(List.of(), pack, true), "stone without a pickaxe");
+    }
 }

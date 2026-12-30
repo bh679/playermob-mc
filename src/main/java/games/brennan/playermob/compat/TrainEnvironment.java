@@ -254,6 +254,16 @@ public interface TrainEnvironment {
      */
     default BridgeBlockFinder.Source bridgeBlockSource(Entity self, IntPredicate allowedX, BlockRank rank) { return null; }
 
+    /**
+     * A block of the carriage that {@code self}, down in a hole in its floor, can reach and break to climb out
+     * on, in the carriage's block frame, or {@code null}. A wall or something inside first; failing that a floor
+     * block at the hole's edge, as long as there is still floor behind it. Always {@code null} without a train mod.
+     */
+    default BlockPos holeBlockSource(Entity self, AABB carriageBox, BlockRank rank) { return null; }
+
+    /** The middle of {@code block} in the world, or {@code null} if {@code self} can't reach it from the hole. */
+    default Vec3 holeBlockInReach(Entity self, AABB carriageBox, BlockPos block) { return null; }
+
     /** See {@link #bridgeBlockSource}. */
     @FunctionalInterface
     interface BlockRank {

@@ -387,6 +387,8 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
     private static final int HOLE_SCAN_WIDTH = 5;
     /** Columns from the deck to jump from: near enough to leap across. */
     private static final int HOLE_REACH = 2;
+    /** How far from its eyes a mob in a hole breaks a block, squared. */
+    private static final double BREAK_REACH_SQR = 3.5 * 3.5;
     /** Half a block and half a mob, and a little for the block going down ahead of its owner. */
     private static final double TAKEN_DISTANCE = 0.95;
     /** A mob on a moving train sinks into what it stands on by up to 0.1. */
@@ -484,15 +486,81 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         if (bb == null || !(self.level() instanceof ServerLevel level)) {
             return null;
         }
+        BridgeBlockFinder.Room room = roomOf(c, bb);
+        if (room == null) {
+            return null;
+        }
+        Vector3d at = c.ship().worldToShip(new Vector3d(self.getX(), self.getY() + DECK_WOBBLE, self.getZ()));
+        return BridgeBlockFinder.find(cellsOf(level, rank), room, BlockPos.containing(at.x, at.y, at.z), allowedX);
+    }
+
+    @Override
+    public BlockPos holeBlockSource(Entity self, AABB carriageWorldBox, BlockRank rank) {
+        if (!(self.level() instanceof ServerLevel level)) {
+            return null;
+        }
+        Trains.Carriage c = nearestCarriageHandle(level, self.getX(), self.getY(), self.getZ());
+        AABBdc bb = c == null ? null : c.ship().worldAABB();
+        BridgeBlockFinder.Room room = bb == null ? null : roomOf(c, bb);
+        if (room == null) {
+            return null;
+        }
+        ManagedShip ship = c.ship();
+        Vec3 eye = inShip(ship, self.getEyePosition());
+        return BridgeBlockFinder.findFromHole(cellsOf(level, rank), room, BlockPos.containing(eye),
+                pos -> reaches(self, level, eye, pos), pos -> isClearOfMobs(self, level, ship, pos));
+    }
+
+    @Override
+    public Vec3 holeBlockInReach(Entity self, AABB carriageWorldBox, BlockPos block) {
+        if (!(self.level() instanceof ServerLevel level) || level.getBlockState(block).isAir()) {
+            return null;
+        }
+        Trains.Carriage c = nearestCarriageHandle(level, self.getX(), self.getY(), self.getZ());
+        if (c == null || !reaches(self, level, inShip(c.ship(), self.getEyePosition()), block)) {
+            return null;
+        }
+        Vector3d middle = c.ship().shipToWorld(new Vector3d(block.getX() + 0.5, block.getY() + 0.5, block.getZ() + 0.5));
+        return new Vec3(middle.x, middle.y, middle.z);
+    }
+
+    private static Vec3 inShip(ManagedShip ship, Vec3 world) {
+        Vector3d at = ship.worldToShip(new Vector3d(world.x, world.y, world.z));
+        return new Vec3(at.x, at.y, at.z);
+    }
+
+    /** Near enough to {@code eye}, with nothing in between. All in the carriage's block frame. */
+    private static boolean reaches(Entity self, ServerLevel level, Vec3 eye, BlockPos block) {
+        Vec3 middle = Vec3.atCenterOf(block);
+        return eye.distanceToSqr(middle) <= BREAK_REACH_SQR
+                && level.clip(new ClipContext(eye, middle, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self))
+                        .getBlockPos().equals(block);
+    }
+
+    /** True if nobody but {@code self} stands on this block of the floor, or next to it. */
+    private static boolean isClearOfMobs(Entity self, ServerLevel level, ManagedShip ship, BlockPos floor) {
+        Vector3d top = ship.shipToWorld(new Vector3d(floor.getX() + 0.5, floor.getY() + 1.0, floor.getZ() + 0.5));
+        AABB above = new AABB(top.x - 0.8, top.y - 0.2, top.z - 0.8, top.x + 0.8, top.y + 1.5, top.z + 0.8);
+        return level.getEntities(self, above, e -> e.blocksBuilding && e.isAlive()).isEmpty();
+    }
+
+    /** The inside of a carriage group, or {@code null} if its layout is unknown: then no wall may be lost. */
+    private static BridgeBlockFinder.Room roomOf(Trains.Carriage c, AABBdc bb) {
         int length = c.provider().dims().length();
         Integer startX = carriagesStartX(c, length);
         if (startX == null) {
-            return null;   // unknown layout: never lose a wall
+            return null;
         }
         DeckHoleFinder.Deck deck = deckOf(c.ship(), bb);
-        Vector3d at = c.ship().worldToShip(new Vector3d(self.getX(), self.getY() + DECK_WOBBLE, self.getZ()));
+        return new BridgeBlockFinder.Room(deck, deck.floorY() + c.provider().dims().height() - 1, x -> {
+            int column = Math.floorMod(x - startX, length);
+            return column == 0 || column == length - 1;
+        });
+    }
+
+    private static BridgeBlockFinder.Cells cellsOf(ServerLevel level, BlockRank rank) {
         BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
-        BridgeBlockFinder.Cells cells = new BridgeBlockFinder.Cells() {
+        return new BridgeBlockFinder.Cells() {
             @Override
             public boolean isSolid(int x, int y, int z) {
                 BlockState state = level.getBlockState(cell.set(x, y, z));
@@ -505,11 +573,6 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
                 return state.hasBlockEntity() || state.getDestroySpeed(level, pos) < 0 ? -1 : rank.of(state, pos);
             }
         };
-        BridgeBlockFinder.Room room = new BridgeBlockFinder.Room(deck, deck.floorY() + c.provider().dims().height() - 1, x -> {
-            int column = Math.floorMod(x - startX, length);
-            return column == 0 || column == length - 1;
-        });
-        return BridgeBlockFinder.find(cells, room, BlockPos.containing(at.x, at.y, at.z), allowedX);
     }
 
     /** The extent of a carriage group in its own block frame. */

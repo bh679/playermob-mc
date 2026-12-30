@@ -1,14 +1,16 @@
 package games.brennan.playermob.compat;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
 import java.util.function.IntPredicate;
+import java.util.function.Predicate;
 
 /**
  * Finds a block in a carriage worth breaking to bridge a hole with. Pure, like {@link DeckHoleFinder}, and in
  * the carriage's own coordinates.
  *
- * <p>The floor and the roof are never taken. Nor is a wall at foot height, or a wall block with an opening
+ * <p>The roof is never taken, and the floor only by a mob already down in a hole in it. Nor is a wall at foot height, or a wall block with an opening
  * above or below it: either would leave a gap a mob could walk out of.</p>
  */
 public final class BridgeBlockFinder {
@@ -17,6 +19,11 @@ public final class BridgeBlockFinder {
     static final int LOOK_ALONG = 8;
     /** The highest block a mob on the floor gets at, in blocks above the floor. */
     static final int HIGHEST = 4;
+
+    /** Blocks each way to look from down in a hole. */
+    private static final int HOLE_REACH = 4;
+    /** Added to a floor block's rank, to put it behind everything else. */
+    private static final int FLOOR_COST = 100;
 
     private BridgeBlockFinder() {}
 
@@ -73,6 +80,67 @@ public final class BridgeBlockFinder {
             }
         }
         return best;
+    }
+
+    /**
+     * The most wanted block for a mob down in a hole in the floor, or {@code null}. The floor round the hole
+     * is only taken if nothing else is in reach: it makes the hole bigger.
+     *
+     * @param eye     where the mob looks from
+     * @param inReach whether the mob gets at a block from there
+     * @param clear   whether nobody stands on a floor block
+     */
+    public static BlockPos findFromHole(Cells cells, Room room, BlockPos eye, Predicate<BlockPos> inReach, Predicate<BlockPos> clear) {
+        DeckHoleFinder.Deck deck = room.deck;
+        int top = Math.min(deck.floorY() + HIGHEST, room.roofY - 1);
+        BlockPos best = null;
+        int bestCost = Integer.MAX_VALUE;
+        double bestDistance = Double.MAX_VALUE;
+        for (int x = Math.max(deck.minX(), eye.getX() - HOLE_REACH); x <= Math.min(deck.maxX(), eye.getX() + HOLE_REACH); x++) {
+            for (int y = deck.floorY(); y <= top; y++) {
+                for (int z = Math.max(deck.minZ(), eye.getZ() - HOLE_REACH); z <= Math.min(deck.maxZ(), eye.getZ() + HOLE_REACH); z++) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    boolean floor = y == deck.floorY();
+                    int rank = cells.isSolid(x, y, z) ? cells.rank(pos) : -1;
+                    int cost = floor ? rank + FLOOR_COST : rank;
+                    double distance = pos.distSqr(eye);
+                    if (rank < 0 || cost > bestCost || (cost == bestCost && distance >= bestDistance)
+                            || !(floor ? mayOpenFloor(cells, deck, pos) && clear.test(pos) : mayTake(cells, room, pos))
+                            || !inReach.test(pos)) {
+                        continue;
+                    }
+                    best = pos;
+                    bestCost = cost;
+                    bestDistance = distance;
+                }
+            }
+        }
+        return best;
+    }
+
+    /**
+     * True for a floor block at the edge of a hole that the train can spare: nothing stands on it, it is not
+     * along the outside of the train, and there is floor to climb out onto beyond it.
+     */
+    private static boolean mayOpenFloor(Cells cells, DeckHoleFinder.Deck deck, BlockPos pos) {
+        if (pos.getX() <= deck.minX() || pos.getX() >= deck.maxX() || pos.getZ() <= deck.minZ() || pos.getZ() >= deck.maxZ()
+                || cells.isSolid(pos.getX(), pos.getY() + 1, pos.getZ())) {
+            return false;
+        }
+        for (Direction away : Direction.Plane.HORIZONTAL) {
+            BlockPos hole = pos.relative(away.getOpposite());
+            BlockPos beyond = pos.relative(away);
+            if (!cells.isSolid(hole.getX(), hole.getY(), hole.getZ()) && isOpenFloor(cells, beyond)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isOpenFloor(Cells cells, BlockPos floor) {
+        return cells.isSolid(floor.getX(), floor.getY(), floor.getZ())
+                && !cells.isSolid(floor.getX(), floor.getY() + 1, floor.getZ())
+                && !cells.isSolid(floor.getX(), floor.getY() + 2, floor.getZ());
     }
 
     private static boolean mayTake(Cells cells, Room room, BlockPos pos) {

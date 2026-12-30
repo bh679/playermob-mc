@@ -121,8 +121,10 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * and time while the train pulls away.
      */
     private static final int TOWER_ABOVE_DECK = 2;
-    /** Extra bridge blocks to gather beyond the bare climb — a cushion so a tower never runs short. */
+    /** With this many blocks beyond the bare climb a mob builds, and doesn't look for stairs or a ladder. */
     private static final int BLOCK_BUFFER = 5;
+    /** Blocks gathered beyond the bare climb. Few: the train doesn't wait. */
+    private static final int GATHER_SPARE = 2;
     /**
      * Never gather blocks more than this far below the deck. Stops the "ratchet": chasing
      * the nearest block trip after trip walked the mob ever downward, away from the moving
@@ -131,23 +133,14 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private static final int MAX_GATHER_BELOW_DECK = 10;
     /** Ticks between bridge placements, leaving time to climb the previous step. */
     private static final int PLACE_INTERVAL_TICKS = 10;
-    /**
-     * Mercy grant for the one softlock the mob can't dig its way out of: wedged over a drop at the
-     * bed edge with a genuinely empty backpack and nothing reachable to gather. After being stuck
-     * there this long (~10s), hand it {@link #RECOVERY_GRANT_PLANKS} planks — once per recovery —
-     * so it can lay the single step-off block and leave the rails. Not a rescue: it still has to
-     * climb back aboard on its own, before {@link #STALL_ABANDON_TICKS} (30s) abandons recovery.
-     */
-    private static final int NO_BLOCK_GRANT_TICKS = 200;
-    /** Planks granted by the wedged-over-a-drop mercy grant — enough to bridge the step off the bed. */
-    private static final int RECOVERY_GRANT_PLANKS = 5;
-    /**
-     * Grant delay when the mob is genuinely TRAPPED on the bed — neither side offers a safe
-     * step-off, so it can neither walk away nor gather anything. Waiting the full
-     * {@link #NO_BLOCK_GRANT_TICKS} achieves nothing there, so it gets its planks promptly (2s)
-     * and bridges out one block.
-     */
-    private static final int NO_SAFE_EXIT_GRANT_TICKS = 40;
+    /** Stuck this long at the edge of the bed with no block to lay (~10s), a mob looks elsewhere for one. */
+    private static final int NO_BLOCK_WAIT_TICKS = 200;
+    /** The same with a drop on both sides, where waiting achieves nothing. */
+    private static final int NO_SAFE_EXIT_WAIT_TICKS = 40;
+    /** Ticks between looks for a block to break, or a way up, while a mob without either goes along the train. */
+    private static final int SEARCH_INTERVAL_TICKS = 20;
+    /** How far along the train it walks at a time, looking. */
+    private static final int SEARCH_STEP = 8;
     /**
      * How long to hold hoping an opening slides into reach before raising the tower target (5s).
      * Deliberately short now that timing out CLIMBS rather than wandering off to gather: when the
@@ -216,17 +209,9 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * past its own landing and it never got off. A strip gives it a landing zone it can't overshoot.
      */
     private static final int STEP_STRIP_WIDTH = 3;
-    /**
-     * Mercy grants allowed per recovery. Two, because the job has two distinct stages that each
-     * need material and the mob can obtain none itself out here: bridging OUT off the bed, then
-     * building UP to deck height. Still bounded — it is not an unlimited block supply, and
-     * {@link #MAX_PLACEMENTS} caps total placement regardless.
-     */
-    private static final int MAX_RECOVERY_GRANTS = 2;
-    /** Gather scan cube half-extent and reach. */
-    private static final int GATHER_SCAN_RADIUS = 8;
-    private static final double GATHER_REACH_SQR = 9.0;     // 3 blocks
     private static final int GATHER_PATH_TIMEOUT = 80;       // 4s to reach a gather block
+    /** With nowhere left to walk after this long, the block is out of reach. */
+    private static final int GATHER_NO_PATH_TICKS = 20;
     /** "Reach for the tool" pause after an auto tool-swap: 0.1–1.0s. */
     private static final int TOOL_SWAP_MIN_TICKS = 2;
     private static final int TOOL_SWAP_MAX_TICKS = 20;
@@ -437,7 +422,9 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private int approachStuckTicks = 0;
     private int missTicks = 0;                     // consecutive ticks the carriage was out of range
     private boolean wasOnTracks = false;           // last tick's onTracks(); resets approach trackers on transition
-    private int recoveryGrantsUsed = 0;            // mercy plank grants spent this recovery (max MAX_RECOVERY_GRANTS)
+    private int nextSearchTick = 0;                // earliest next look for a block to break
+    private boolean gatheringFromTrack = false;    // the gather target is in reach from the bed: stay on it meanwhile
+    private Block gatherBlock;                     // what the gather target was when it was picked
     private int wedgedOnBedTicks = 0;              // ticks continuously stuck on the bed; resets only on leaving it / stepping off
     private int waitingTicks = 0;                  // consecutive ticks held beside the deck waiting for an opening
     private Vec3 leapTarget;                       // deck point being leapt at, moving with the train; null = not leaping
@@ -483,9 +470,11 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private Vec3 hopTarget;                // where it is hopping to, up a step or a bank or over to the next column; null if it isn't
 
     private final DeckHoleEscape holeEscape;
+    private final HoleBlockBreaker holeBreaker;
 
     public TrainRecoveryGoal(PlayerMobEntity mob, double moveSpeed) {
         this.holeEscape = new DeckHoleEscape(mob, new HoleRecovery());
+        this.holeBreaker = new HoleBlockBreaker(mob);
         this.mob = mob;
         this.moveSpeed = moveSpeed;
         // MOVE + LOOK only — deliberately NOT JUMP. FloatGoal (priority 0) holds JUMP,
@@ -511,7 +500,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         return PlayerMobConfig.debugSpawnLog();
     }
 
-    /** Immediate diagnostic line for one-shot events (side chosen, placement, grant, phase flip). */
+    /** Immediate diagnostic line for one-shot events (side chosen, placement, block taken, phase flip). */
     private void trace(String fmt, Object... args) {
         if (!traceOn()) return;
         Object[] all = new Object[args.length + 1];
@@ -643,12 +632,14 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         approachStuckTicks = 0;
         missTicks = 0;
         wasOnTracks = false;
-        recoveryGrantsUsed = 0;
+        nextSearchTick = 0;
+        gatheringFromTrack = false;
         wedgedOnBedTicks = 0;
         waitingTicks = 0;
         leapTarget = null;
         leapAwayFromHole = false;
         holeEscape.reset();
+        holeBreaker.reset();
         stepInTarget = null;
         diggingBank = false;
         climbingBank = false;
@@ -711,6 +702,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         shorePoint = null;
         climbRoute = null;
         holeEscape.reset();
+        holeBreaker.reset();
         clearSwimPosture();   // vanilla never clears these for a Mob — see applySwimPosture
         swimStopTick = mob.tickCount;   // links a quick restart to this attempt's re-entry budget
         phase = Phase.IDLE;
@@ -747,11 +739,11 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             }
         }
         lastCarriageX = curX;
-        traceTick("tick phase={} onTracks={} isAboard={} pos=({},{},{}) zSpan=[{}..{}] stuck={} wedged={} waiting={} placed={} granted={}",
+        traceTick("tick phase={} onTracks={} isAboard={} pos=({},{},{}) zSpan=[{}..{}] stuck={} wedged={} waiting={} placed={}",
                 phase, onTracks(), isAboard(tbox),
                 mob.getBlockX(), mob.getBlockY(), mob.getBlockZ(),
                 f(tbox.minZ), f(tbox.maxZ), approachStuckTicks, wedgedOnBedTicks, waitingTicks,
-                placementsUsed, recoveryGrantsUsed);
+                placementsUsed);
         if (leapTarget != null) {
             tickLeap();
             return;
@@ -803,7 +795,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // Never settle on the rails/bed — the mob can't board the moving carriage from the
         // static track, so if it's on the tracks, get off them first (re-approach an off-track
         // launch spot) before towering/gathering/waiting.
-        if (onTracks() && phase != Phase.APPROACH && !isClimbingFromBelow()) {
+        if (onTracks() && phase != Phase.APPROACH && !isClimbingFromBelow()
+                && !(phase == Phase.GATHER && gatheringFromTrack)) {
             enterApproach();
         }
         switch (phase) {
@@ -845,6 +838,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         phase = Phase.APPROACH;
         phaseTicks = 0;
         diggingBank = false;
+        gatheringFromTrack = false;
         lastApproachDist = Double.MAX_VALUE;
         bestApproachDist = Double.MAX_VALUE;
         lastApproachY = -1.0e9;
@@ -1232,16 +1226,13 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
 
     /**
      * Leave APPROACH: tower from here, but only once we hold enough blocks for the whole climb
-     * plus the buffer ({@link #blocksNeeded()} = climb + {@link #BLOCK_BUFFER}). If short, go
+     * and a little over ({@link #hasEnoughToBuild}). If short, go
      * GATHER until we have enough first, rather than starting a tower that runs out partway up.
      */
     /**
-     * Commit to towering from where we stand (beside the deck, over a drop). Unlike
-     * {@link #commitFromApproach} this does NOT demand {@link #blocksNeeded()} up front: out here
-     * there is nothing to gather, so insisting on a full climb-plus-buffer just sent a mob that
-     * already held usable blocks off on a futile GATHER wander while the train left. Tower with
-     * whatever we have; {@link #tickBridge} falls back to CRAFT/GATHER (and the mercy grant) if it
-     * genuinely runs dry partway up.
+     * Commit to towering from where we stand, beside the deck. Short of blocks for the bare climb, gather
+     * first; {@link #tickGather} comes straight back if there is nothing to gather and builds with what
+     * there is. A tower already begun goes on as long as there are blocks.
      */
     /**
      * True when the mob is already in position to board: at/above deck level and hard against the
@@ -1297,20 +1288,24 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         phaseTicks = 0;
         approachStuckTicks = 0;
         int have = BlockSourcePolicy.bridgeBlockCount(mob.getInventory());
-        if (have <= 0) {
-            grantRecoveryPlanks("build up beside deck with empty backpack");
-            have = BlockSourcePolicy.bridgeBlockCount(mob.getInventory());
-        }
-        if (have > 0) {
+        if (have > 0 && (towerPlacements > 0 || have >= climbHeight())) {
             phase = Phase.BRIDGE;
         } else {
-            phase = Phase.GATHER;
-            gatherTargetPos = null;
+            enterGather();
         }
     }
 
     private boolean hasBlocksForClimb() {
         return BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) >= blocksNeeded();
+    }
+
+    private boolean hasEnoughToBuild() {
+        return BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) >= Math.min(climbHeight() + GATHER_SPARE, MAX_PLACEMENTS);
+    }
+
+    /** Blocks between where the mob stands and the top of a tower, at least one. */
+    private int climbHeight() {
+        return Math.max(1, towerCapY(target.worldBox()) - mob.blockPosition().getY());
     }
 
     /** True if the train is too far along the track from {@code top} to be boarded from there. */
@@ -1352,13 +1347,12 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         if (takeWayUp()) {
             return;
         }
-        if (hasBlocksForClimb()) {
+        if (hasEnoughToBuild()) {
             phase = Phase.BRIDGE;
             bestStairsY = -1.0e9;
             stairsStuckTicks = 0;
         } else {
-            phase = Phase.GATHER;
-            gatherTargetPos = null;
+            enterGather();
         }
     }
 
@@ -1417,7 +1411,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // pointed navigation at the canyon floor ~20 blocks below — an unreachable target, so the
         // mob never walked onto the block it had just placed and re-placed forever.
         double targetY = noSafeExit ? footY : groundSurfaceY(mx, box.minY, offZ);
-        if (phaseTicks % pathReissueTicks() == 0 || mob.getNavigation().isDone()) {
+        boolean searching = mob.tickCount < nextSearchTick && noSafeExit;   // on its way along the track
+        if (!searching && (phaseTicks % pathReissueTicks() == 0 || mob.getNavigation().isDone())) {
             mob.getNavigation().moveTo(mx + 0.5, targetY, offZ + 0.5, moveSpeed);
             mob.getLookControl().setLookAt(mx + 0.5, targetY, offZ + 0.5);
         }
@@ -1442,9 +1437,33 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // No safe step-off on EITHER side (elevated line, drop both ways) → don't flail waiting to
         // get stuck first; bridge straight out one block. Otherwise only bridge once genuinely
         // wedged at the edge.
-        if (noSafeExit || approachStuckTicks > APPROACH_STUCK_LIMIT) {
-            placeOffBedStep(box, stepZ, noSafeExit);
+        if (wedgedOnBedTicks > (noSafeExit ? NO_SAFE_EXIT_WAIT_TICKS : NO_BLOCK_WAIT_TICKS) && readySlot() < 0) {
+            lookForBlockFromTrack(box);
+        } else if (noSafeExit || approachStuckTicks > APPROACH_STUCK_LIMIT) {
+            placeOffBedStep(box, stepZ);
         }
+    }
+
+    /**
+     * On the bed over a drop with nothing to step off with: break something in reach if there is anything,
+     * or go along the track to where there is, or where it can simply walk off.
+     */
+    private void lookForBlockFromTrack(AABB box) {
+        if (mob.tickCount < nextSearchTick) return;
+        nextSearchTick = mob.tickCount + SEARCH_INTERVAL_TICKS;
+        BlockPos near = findGatherTarget(true);
+        if (near != null) {
+            startGather(near);
+            gatheringFromTrack = true;
+            return;
+        }
+        trace("SEARCH along the track from {}", mob.blockPosition());
+        mob.getNavigation().moveTo(mob.getX() + trainDir() * SEARCH_STEP, mob.getY(), mob.getZ(), moveSpeed);
+    }
+
+    /** Which way along the track the train is going. */
+    private int trainDir() {
+        return driftPerTickX < 0.0 ? -1 : 1;
     }
 
     /**
@@ -1456,7 +1475,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * carriage-/track-protected {@link #tryPlaceBridgeBlock}; with no placeable block it can't bridge
      * a void, so it leaves it to the stall backstop (best-effort).
      */
-    private void placeOffBedStep(AABB box, int stepZ, boolean noSafeExit) {
+    private void placeOffBedStep(AABB box, int stepZ) {
         BlockPos foot = mob.blockPosition();
         int placeZ = foot.getZ() + stepZ;
         double placeCenterZ = placeZ + 0.5;
@@ -1465,22 +1484,13 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
                     foot.getX(), foot.getY(), foot.getZ(), stepZ, placeZ, f(placeCenterZ), f(box.minZ), f(box.maxZ));
             return;                              // next cell still inside the track footprint — keep walking
         }
-        int slot = bridgeBlockSlot();
+        int slot = readySlot();
         int bridgeBlocks = BlockSourcePolicy.bridgeBlockCount(mob.getInventory());
         traceTick("offBedStep foot=({},{},{}) stepZ={} placeZ={} slot={} bridgeBlocks={} placementsUsed={} placeIn={}",
                 foot.getX(), foot.getY(), foot.getZ(), stepZ, placeZ, slot, bridgeBlocks,
                 placementsUsed, Math.max(0, nextPlaceTick - mob.tickCount));
         if (slot < 0) {
-            // Nothing placeable. If the mob has been wedged here ~10s with a genuinely empty
-            // backpack (no blocks AND no logs to craft), hand it planks once so it can bridge the
-            // single step off the bed — the one softlock it can't dig its way out of. Otherwise
-            // leave it to the stall backstop (best-effort). See NO_BLOCK_GRANT_TICKS.
-            // Trapped (no safe exit either side) → grant promptly; it can neither walk away nor
-            // gather on the bed, so a longer wait accomplishes nothing.
-            int grantAfter = noSafeExit ? NO_SAFE_EXIT_GRANT_TICKS : NO_BLOCK_GRANT_TICKS;
-            if (wedgedOnBedTicks > grantAfter) {
-                grantRecoveryPlanks("wedged on bed " + wedgedOnBedTicks + " ticks, noSafeExit=" + noSafeExit);
-            }
+            // Nothing placeable: tickGetOffTracks goes looking for something after a while.
             return;
         }
         // One below the mob's feet (so the top is level with the bed for a flat step), and led
@@ -1800,13 +1810,15 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         if (clearFoliage(ledge)) {
             return;
         }
-        grantRecoveryPlanks("top of a ladder with empty backpack");
-        int slot = bridgeBlockSlot();
-        if (slot >= 0) {
-            if (lookThenPlace(ledge, slot)) {
-                placementsUsed++;
-                markProgress();
-            }
+        int slot = readySlot();
+        if (slot < 0) {
+            trace("CLIMB no block to step off the ladder onto top={}", top);
+            climbRoute = null;
+            nextClimbScanTick = mob.tickCount + CLIMB_RETRY_TICKS;
+            enterGather();
+        } else if (lookThenPlace(ledge, slot)) {
+            placementsUsed++;
+            markProgress();
         }
     }
 
@@ -1913,19 +1925,15 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
                 phaseTicks = 0;
                 return;
             }
-            // Ran out on top of its own tower, where there is nothing to gather.
-            if (towerPlacements > 0 && firstCraftableLogSlot() < 0 && grantRecoveryPlanks("ran out partway up")) {
-                return;
-            }
             // No directly-placeable block — craft logs into planks if we have any,
             // otherwise go gather one.
             if (firstCraftableLogSlot() >= 0) {
                 phase = Phase.CRAFT;
                 phaseTicks = 0;
             } else {
-                phase = Phase.GATHER;
-                phaseTicks = 0;
-                gatherTargetPos = null;
+                trace("bridge OUT OF BLOCKS after {} → gather", towerPlacements);
+                towerPlacements = 0;   // it comes down for them, and starts again from there
+                enterGather();
             }
             return;
         }
@@ -2070,13 +2078,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         if (cell == null || !canDigBank(cell)) return false;
         trace("BANK digging {} from {}", cell, feet);
         mob.getNavigation().stop();
+        startGather(cell);
         diggingBank = true;
-        gatherTargetPos = cell;
-        gatherBreakTicks = 0;
-        breakTicksTotal = 0;
-        toolReadyTick = 0;
-        phase = Phase.GATHER;
-        phaseTicks = 0;
         return true;
     }
 
@@ -2345,12 +2348,17 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private final class HoleRecovery implements DeckHoleEscape.Recovery {
         @Override
         public int blockSlot() {
-            return bridgeBlockSlot();
+            return readySlot();
         }
 
         @Override
-        public void grantBlocks() {
-            grantRecoveryPlanks("in a hole in the deck");
+        public void breakBlock(AABB carriage) {
+            BlockState took = holeBreaker.tick(carriage);
+            if (took != null) {
+                markProgress();
+                trace("HOLE broke {} blocks={}", took.getBlock().getDescriptionId(),
+                        BlockSourcePolicy.bridgeBlockCount(mob.getInventory()));
+            }
         }
 
         @Override
@@ -2518,12 +2526,16 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         return Mth.clamp((mob.blockPosition().getX() + 0.5 - mob.getX()) * 0.3, -0.08, 0.08);
     }
 
-    /** True if the mob has (or is given) blocks, and nothing overhead stops a tower where it stands. */
+    /**
+     * True if the mob has blocks and nothing overhead stops a tower where it stands. Without blocks it waits
+     * longer, already level with the deck, and then only leaves to fetch some if there are any.
+     */
     private boolean canBuildToCap(AABB box) {
-        return mob.level() instanceof ServerLevel level
-                && !BuildSpotFinder.isBlocked(level, mob.blockPosition(), towerCapY(box))
-                && (BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) > 0
-                        || grantRecoveryPlanks("waiting below the railings with empty backpack"));
+        if (!(mob.level() instanceof ServerLevel level) || BuildSpotFinder.isBlocked(level, mob.blockPosition(), towerCapY(box))) {
+            return false;
+        }
+        return BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) > 0
+                || (waitingTicks % WAIT_FOR_OPENING_TICKS == 0 && findGatherTarget(false) != null);
     }
 
     /** True if {@code pos}'s column lies within the carriage footprint (i.e. under the deck). */
@@ -2561,6 +2573,12 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             return true;
         }
         return false;
+    }
+
+    /** Like {@link #bridgeBlockSlot}, after making planks of a log if that is all there is. */
+    private int readySlot() {
+        int slot = bridgeBlockSlot();
+        return slot < 0 && BridgeBlocks.makePlanks(mob.getInventory()) ? bridgeBlockSlot() : slot;
     }
 
     /** A block to build with, sand and the like only if there is nothing better, or {@code -1}. */
@@ -2616,47 +2634,37 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     // ---- GATHER -----------------------------------------------------------
 
     private void tickGather() {
-        if (diggingBank && gatherTargetPos == null) {
+        if ((diggingBank || gatheringFromTrack) && gatherTargetPos == null) {
             enterApproach();   // that block is gone: look at the way to the train again
             return;
         }
         if (gatherTargetPos == null) {
-            gatherTargetPos = findGatherTarget();
-            if (gatherTargetPos == null) {
-                // Nothing more reachable — bridge with whatever we've collected. With an empty
-                // backpack and nothing gatherable (beside a moving deck, over a drop) the mob
-                // can't climb the last block aboard, so grant it planks once rather than abandon.
-                if (BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) > 0
-                        || grantRecoveryPlanks("nothing gatherable, empty backpack")) {
-                    phase = Phase.BRIDGE;
-                    phaseTicks = 0;
-                } else {
-                    stop();
-                }
-                return;
+            if (mob.tickCount < nextSearchTick) return;
+            BlockPos next = findGatherTarget(false);
+            if (next != null) {
+                startGather(next);
+                mob.getNavigation().moveTo(next.getX() + 0.5, next.getY(), next.getZ() + 0.5, moveSpeed);
+                // No markProgress(): picking a block to walk to isn't gathering one. Reaching it and
+                // breaking it both mark (see the in-reach branch below), which is the real work.
+            } else if (BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) > 0) {
+                phase = Phase.BRIDGE;   // nothing more to be had: build with whatever there is
+                phaseTicks = 0;
+            } else {
+                searchAlongTrain();
             }
-            gatherBreakTicks = 0;
-            breakTicksTotal = 0;
-            toolReadyTick = 0;
-            phaseTicks = 0;
-            mob.getNavigation().moveTo(
-                gatherTargetPos.getX() + 0.5, gatherTargetPos.getY(), gatherTargetPos.getZ() + 0.5, moveSpeed);
-            // No markProgress(): picking a block to walk to isn't gathering one. Reaching it and
-            // breaking it both mark (see tickGather's in-reach branch), which is the real work.
             return;
         }
         // Block changed/destroyed since we picked it.
         BlockState state = mob.level().getBlockState(gatherTargetPos);
-        if (!BlockSourcePolicy.isHandBreakable(state) && !BlockSourcePolicy.isStoneClass(state)) {
+        if (!state.is(gatherBlock)) {
             mob.level().destroyBlockProgress(mob.getId(), gatherTargetPos, -1);
             mob.markBlockExplored(gatherTargetPos);
             gatherTargetPos = null;
             return;
         }
-        double distSq = mob.distanceToSqr(
-            gatherTargetPos.getX() + 0.5, gatherTargetPos.getY() + 0.5, gatherTargetPos.getZ() + 0.5);
-        if (distSq > GATHER_REACH_SQR) {
-            if (phaseTicks > GATHER_PATH_TIMEOUT) {   // can't reach it → abandon this block
+        if (!RecoveryBlockFinder.isInReach(mob, gatherTargetPos)) {
+            boolean noWay = phaseTicks > GATHER_NO_PATH_TICKS && mob.getNavigation().isDone() && mob.onGround();
+            if (noWay || phaseTicks > GATHER_PATH_TIMEOUT) {   // can't reach it → abandon this block
                 mob.markBlockExplored(gatherTargetPos);
                 gatherTargetPos = null;
                 phaseTicks = 0;
@@ -2690,10 +2698,38 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             // Got enough for the climb + buffer → go back to APPROACH to RE-ASSESS the best
             // launch spot (we may have wandered while gathering, and the train has moved), then
             // tower from there. Not enough yet → stay in GATHER; next tick picks the next block.
-            if (!diggingBank && BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) >= blocksNeeded()) {
+            if (!diggingBank && hasEnoughToBuild()) {
                 enterApproach();
             }
         }
+    }
+
+    private void enterGather() {
+        phase = Phase.GATHER;
+        phaseTicks = 0;
+        gatherTargetPos = null;
+    }
+
+    private void startGather(BlockPos pos) {
+        enterGather();
+        gatherTargetPos = pos;
+        gatherBlock = mob.level().getBlockState(pos).getBlock();
+        gatherBreakTicks = 0;
+        breakTicksTotal = 0;
+        toolReadyTick = 0;
+    }
+
+    /**
+     * Nothing to break and nothing to build with: go along beside the train, looking for a block, stairs or a
+     * ladder. Not progress, so it ends with {@link #STALL_ABANDON_TICKS} and the mob is left behind.
+     */
+    private void searchAlongTrain() {
+        nextSearchTick = mob.tickCount + SEARCH_INTERVAL_TICKS;
+        if (takeWayUp()) return;
+        AABB box = target.worldBox();
+        double x = mob.getX() + trainDir() * SEARCH_STEP;
+        trace("SEARCH beside the train from {}", mob.blockPosition());
+        mob.getNavigation().moveTo(x, groundSurfaceY(x, box.minY, mob.getZ()), mob.getZ(), moveSpeed);
     }
 
     /** Break the gather block into the backpack and play the break FX (mobGriefing re-checked). */
@@ -2702,6 +2738,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         if (level instanceof ServerLevel server && mobGriefingOn() && !state.isAir()) {
             List<ItemStack> drops = Block.getDrops(
                 state, server, gatherTargetPos, level.getBlockEntity(gatherTargetPos), mob, mob.getMainHandItem());
+            trace("TOOK {} at {}{}", state.getBlock().getDescriptionId(), gatherTargetPos, diggingBank ? " (in the way)" : "");
             level.destroyBlock(gatherTargetPos, /* dropBlock */ false, mob);
             level.levelEvent(2001, gatherTargetPos, Block.getId(state)); // break particles + sound
             for (ItemStack drop : drops) {
@@ -2732,9 +2769,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
 
     /**
      * Roughly how many bridge blocks the mob needs to climb back onto the carriage
-     * from where it is now — the vertical gap up to the carriage floor (one block
-     * per staircase step), clamped to {@link #MAX_PLACEMENTS}. Recovery gathers up
-     * to this many before it stops collecting and starts bridging.
+     * from where it is now, with plenty to spare — the vertical gap up to the carriage floor (one block
+     * per staircase step), clamped to {@link #MAX_PLACEMENTS}. With this many it needs no stairs or ladder.
      */
     private int blocksNeeded() {
         // Climb all the way to TOWER_ABOVE_DECK above the deck (clearance over the wall),
@@ -2743,53 +2779,13 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         return Mth.clamp(climb + BLOCK_BUFFER, 1, MAX_PLACEMENTS);
     }
 
-    /** Nearest cheap, hand-breakable, non-track block worth breaking for a bridge block. */
-    private BlockPos findGatherTarget() {
-        BlockPos origin = mob.blockPosition();
-        BlockPos feetBelow = origin.below();
-        Level level = mob.level();
-        long now = mob.tickCount;
-        // Floor on how low we'll dig: never chase blocks far below the deck, or the mob
-        // ratchets downward away from the (moving) train and never climbs back.
-        int minGatherY = Mth.floor(target.worldBox().minY) - MAX_GATHER_BELOW_DECK;
-        BlockPos best = null;
-        double bestSq = Double.MAX_VALUE;
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int dx = -GATHER_SCAN_RADIUS; dx <= GATHER_SCAN_RADIUS; dx++) {
-            for (int dy = -GATHER_SCAN_RADIUS; dy <= GATHER_SCAN_RADIUS; dy++) {
-                for (int dz = -GATHER_SCAN_RADIUS; dz <= GATHER_SCAN_RADIUS; dz++) {
-                    cursor.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
-                    if (cursor.equals(feetBelow)) continue;        // never mine our own footing
-                    if (cursor.getY() < minGatherY) continue;      // don't dig down away from the deck
-                    BlockState state = loadedState(level, cursor);
-                    if (state == null) continue;
-                    // Hand-breakable (dirt/sand/gravel/logs), or stone-class when the mob
-                    // holds a correct tool — both yield placeable bridge blocks.
-                    boolean gatherable = BlockSourcePolicy.isHandBreakable(state)
-                        || (BlockSourcePolicy.isStoneClass(state) && canHarvest(state));
-                    if (!gatherable) continue;
-                    if (BlockSourcePolicy.isProtectedTrackBlock(state)) continue;
-                    if (mob.isBlockExplored(cursor, now)) continue;
-                    if (!hasExposedFace(level, cursor)) continue;
-                    double d = origin.distSqr(cursor);
-                    if (d < bestSq) {
-                        bestSq = d;
-                        best = cursor.immutable();
-                    }
-                }
-            }
-        }
-        return best;
-    }
-
-    private static boolean hasExposedFace(Level level, BlockPos pos) {
-        BlockPos.MutableBlockPos n = new BlockPos.MutableBlockPos();
-        for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
-            n.set(pos.getX() + d.getStepX(), pos.getY() + d.getStepY(), pos.getZ() + d.getStepZ());
-            BlockState s = loadedState(level, n);
-            if (s != null && !s.isCollisionShapeFullBlock(level, n)) return true;
-        }
-        return false;
+    /**
+     * The next block to break for building with, or {@code null}. Never far below the deck: chasing blocks
+     * downward, the mob would lose the moving train.
+     */
+    private BlockPos findGatherTarget(boolean inReach) {
+        AABB box = target.worldBox();
+        return RecoveryBlockFinder.find(mob, box, Mth.floor(box.minY) - MAX_GATHER_BELOW_DECK, inReach);
     }
 
     // ---- CRAFT (logs → planks) -------------------------------------------
@@ -3049,22 +3045,6 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private static boolean isOnDeckLip(AABB box, double x, double y, double halfWidth) {
         double pastEnd = Math.max(box.minX - x, x - box.maxX);
         return pastEnd < halfWidth && y >= box.minY + LIP_MIN_DECK_HEIGHT;
-    }
-
-    /**
-     * Mercy grant: hand the mob {@link #RECOVERY_GRANT_PLANKS} planks, once per recovery, when it
-     * is provably unable to obtain a block itself — trapped on the bed with no safe step-off, or
-     * beside the deck with nothing reachable to gather. Without a block it can neither bridge out
-     * nor climb the last block aboard, and would ride the line forever. Returns true if granted.
-     */
-    private boolean grantRecoveryPlanks(String why) {
-        if (recoveryGrantsUsed >= MAX_RECOVERY_GRANTS) return false;
-        if (BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) > 0) return false;
-        BridgeBlocks.grantPlanks(mob, RECOVERY_GRANT_PLANKS);
-        recoveryGrantsUsed++;
-        markProgress();          // fresh work window; the planks are placed from next tick
-        trace("GRANT {} planks #{}/{} ({})", RECOVERY_GRANT_PLANKS, recoveryGrantsUsed, MAX_RECOVERY_GRANTS, why);
-        return true;
     }
 
     /**

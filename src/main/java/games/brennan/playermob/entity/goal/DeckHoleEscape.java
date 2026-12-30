@@ -18,6 +18,8 @@ import net.minecraft.world.phys.Vec3;
  * <p>The block stays where it is while the train moves on, so the mob keeps pace with the train in the air,
  * the block goes where the mob will come down, and the leap follows on the tick it lands.</p>
  *
+ * <p>With no block to use, it breaks one off the carriage first: see {@link HoleBlockBreaker}.</p>
+ *
  * <p>The mob's building speed sets the pace: how long it waits before each try, and how late in the jump the
  * block goes down. Too late and it misses, lands back on the track, and tries again.</p>
  */
@@ -28,8 +30,8 @@ final class DeckHoleEscape {
         /** Backpack slot of a block to place, or negative if there is none. */
         int blockSlot();
 
-        /** Hand the mob some planks if it may still have them. */
-        void grantBlocks();
+        /** One tick of breaking a block to climb out on; {@link #blockSlot} finds it once taken. */
+        void breakBlock(AABB carriage);
 
         boolean place(BlockPos pos, int slot);
 
@@ -166,21 +168,26 @@ final class DeckHoleEscape {
                 recovery.onMiss();
             }
         }
+        if (recovery.blockSlot() < 0 && !isWithinHop(mob.getY(), carriage)) {
+            takeBlockBack();   // it came down beside the block it had placed
+            if (recovery.blockSlot() < 0) {
+                recovery.breakBlock(carriage);
+                shuffle(exit, trainSpeedX, mob.getDeltaMovement().y);
+                return;
+            }
+        }
         waited++;
         // Look down before leaving the ground: the top of a jump is too short to turn the head in.
         boolean looking = lookAtLanding(carriage, trainSpeedX);
         double vy = mob.getDeltaMovement().y;
-        if (ticksInHole >= SETTLE_TICKS && waited >= recovery.waitTicks() && looking && canJumpOntoBlock(mob.getY(), carriage)
+        if (ticksInHole >= SETTLE_TICKS && waited >= recovery.waitTicks() && looking && recovery.blockSlot() >= 0
+                && canJumpOntoBlock(mob.getY(), carriage)
                 && Math.abs(rowZ - mob.getZ()) <= ROW_TOLERANCE && Math.abs(exit.placeX() - mob.getX()) <= COLUMN_TOLERANCE) {
-            if (recovery.blockSlot() < 0) {
-                recovery.grantBlocks();
-            } else {
-                takeBlockBack();
-                jumping = true;
-                lateTicks = recovery.rollLateTicks();
-                recovery.onTry();
-                vy = GapLeap.LAUNCH_UP;
-            }
+            takeBlockBack();
+            jumping = true;
+            lateTicks = recovery.rollLateTicks();
+            recovery.onTry();
+            vy = GapLeap.LAUNCH_UP;
         }
         shuffle(exit, trainSpeedX, vy);
     }
