@@ -16,6 +16,12 @@ Moving Dungeon Train, NeoForge 1.21.1, fresh world per run. "Before" is main v0.
 
 "Thrown" is a fall within about 2 s of the blast. At least 3 of the 6 later falls were mobs bowing beside the open hole.
 
+## After merging #328 (v0.165.1)
+
+One run of each check: full-width hole 15 of 15 across with no falls, walked round 15 of 15, climbed out 8 of 8, blast 2 falls from 24 mobs (both climbed out), fell beside the train and back aboard 13 of 16.
+
+Landing together, main v0.165.0 and v0.165.1 side by side, 144 mobs each: slipped off within 2 s 10 of 139 landings on main, 14 of 138 with this change. The difference is within chance. Both are higher than on v0.161.1 (1 of 93).
+
 ## Bridging with real blocks
 
 One mob, movement 0, building 5, full-width hole 4 long. Three runs, same result in all.
