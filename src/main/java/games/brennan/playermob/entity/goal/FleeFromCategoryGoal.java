@@ -2,6 +2,7 @@ package games.brennan.playermob.entity.goal;
 
 import games.brennan.playermob.entity.ReactionChannel;
 import games.brennan.playermob.compat.TrainConfinement;
+import games.brennan.playermob.entity.CreakingSense;
 import games.brennan.playermob.entity.PlayerMobEntity;
 import games.brennan.playermob.entity.Reaction;
 import net.minecraft.world.entity.LivingEntity;
@@ -158,6 +159,9 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
         }
         if (threat == null) return;
         mob.getLookControl().setLookAt(threat, 30.0F, 30.0F); // keep eyes on the threat
+        // A Creaking only stops while it is watched: back away from it, never turn and run.
+        boolean watched = CreakingSense.isCreaking(threat);
+        if (watched) mob.keepEyesOn(threat);
         double dist = mob.distanceTo(threat);
 
         switch (phase) {

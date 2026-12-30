@@ -2775,6 +2775,9 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * it's a mid-band engage decision, so the common cases stay free.</p>
      */
     public Reaction reactionToward(LivingEntity entity) {
+        if (fearsCreaking(entity)) {
+            return Reaction.FLEE;
+        }
         TargetCategory category = TargetCategory.classify(entity);
         if (category == null) {
             return Reaction.IGNORE;
@@ -2798,6 +2801,38 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             return DispositionResolver.applyWinAssessment(base, ff, selfCombatPower(), combatPowerOf(entity));
         }
         return base;
+    }
+
+    /**
+     * Whether {@code entity} is a Creaking this mob is scared of: one that is awake and after someone
+     * nearby, or that hit this mob a moment ago ({@link CreakingFearPolicy#fears}). It can't be hurt, so
+     * no mob stands and fights it, whatever its Fight/Flight; the ones that go for its heart instead are
+     * let through by the flee goal ({@code CreakingHuntGoal.wouldHunt}).
+     */
+    public boolean fearsCreaking(Entity entity) {
+        if (!games.brennan.playermob.PlayerMobConfig.creakingHunt() || !CreakingSense.isCreaking(entity)) {
+            return false;
+        }
+        double distance = distanceTo(entity);
+        if (distance > CreakingFearPolicy.FEAR_RANGE) return false;
+        boolean hunting = entity instanceof Mob creaking && creaking.getTarget() != null
+            && creaking.getTarget().isAlive()
+            && creaking.getTarget().distanceToSqr(this) <= CreakingFearPolicy.FEAR_RANGE * CreakingFearPolicy.FEAR_RANGE;
+        int sinceHit = lastAttacker == entity ? tickCount - lastAttackerTick : Integer.MAX_VALUE;
+        return CreakingFearPolicy.fears(hunting, sinceHit, distance);
+    }
+
+    /**
+     * Keep the eyes on {@code entity} this tick, whichever way the mob is walking: head and whole body
+     * turned to it, stepping backwards or sideways as needed ({@link PlayerMobMoveControl#keepFacing}).
+     * Call every tick it should hold.
+     */
+    public void keepEyesOn(Entity entity) {
+        getLookControl().setLookAt(entity, 30.0F, 30.0F);
+        if (getMoveControl() instanceof PlayerMobMoveControl control) {
+            control.keepFacing(entity);
+        }
+        setSprinting(false);   // nobody sprints backwards
     }
 
     // ---- Combat-power assessment ("can I win?") ---------------------------
@@ -5573,7 +5608,9 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
                 // the proactive acquisition started but is now losing.
                 DispositionResolver.HurtResponse response = DispositionResolver.onHurt(
                     traits.fightFlight(), selfCombatPower(), combatPowerOf(attacker));
-                if (response == DispositionResolver.HurtResponse.FLEE) {
+                // A Creaking can't be hurt back: a hit from one is run from, never answered (the mobs
+                // that go for its heart keep no target on it either).
+                if (response == DispositionResolver.HurtResponse.FLEE || fearsCreaking(attacker)) {
                     setTarget(null);
                     setLastHurtByMob(null);
                     pendingRetaliationTarget = null;   // fleeing outranks a queued swing back
