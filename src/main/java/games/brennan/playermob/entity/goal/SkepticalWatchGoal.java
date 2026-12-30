@@ -67,6 +67,7 @@ public final class SkepticalWatchGoal extends Goal implements DescribableGoal {
             return false;
         }
         if (mob.getTarget() != null) return false; // fighting takes over
+        if (mob.fearedCreakingNear()) return false;   // no turning away from a Creaking it fears
         LivingEntity candidate = mob.nearestWhereReaction(Reaction.WATCH, watchRange);
         if (candidate == null) return false;
         if (fallenOff.mustReboard()) return false; // just fell off the train: get back aboard first

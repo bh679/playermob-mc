@@ -2,6 +2,8 @@ package games.brennan.playermob.entity.goal;
 
 import games.brennan.playermob.entity.ReactionChannel;
 import games.brennan.playermob.compat.TrainConfinement;
+import games.brennan.playermob.entity.CreakingFearPolicy;
+import games.brennan.playermob.entity.CreakingSense;
 import games.brennan.playermob.entity.PlayerMobEntity;
 import games.brennan.playermob.entity.Reaction;
 import net.minecraft.world.entity.LivingEntity;
@@ -105,9 +107,11 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
 
     @Override
     public boolean canUse() {
+        // Back to its tasks for a moment after a flee, except with a Creaking it is scared of still
+        // about: turning its back on that one is what lets it move.
         if (cooldownTicks > 0) {
             cooldownTicks--;
-            return false;
+            if (!mob.fearedCreakingNear()) return false;
         }
         LivingEntity candidate = mob.nearestWhereReaction(Reaction.FLEE, detectRange);
         if (candidate == null || inFloorHole.mustReboard()) return false;
@@ -158,12 +162,17 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
         }
         if (threat == null) return;
         mob.getLookControl().setLookAt(threat, 30.0F, 30.0F); // keep eyes on the threat
+        // A Creaking only stops while it is watched: back away from it, never turn and run.
+        boolean watched = CreakingSense.isCreaking(threat);
+        if (watched) mob.keepEyesOn(threat);
         double dist = mob.distanceTo(threat);
 
         switch (phase) {
             case FLEE -> {
                 mob.setCrouching(false);
-                if (dist >= fleeDistance) {
+                // From a Creaking it keeps backing off until it is out of the Creaking's reach, not
+                // just out of arm's length: stopping short leaves it stuck staring.
+                if (dist >= (watched ? CreakingFearPolicy.FEAR_RANGE + 2.0 : fleeDistance)) {
                     // Opened up enough → hide and peek.
                     mob.getNavigation().stop();
                     phase = Phase.HIDE;
@@ -181,7 +190,7 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
             case HIDE -> {
                 mob.getNavigation().stop();
                 mob.setCrouching(true);
-                hideTicksLeft--;
+                if (!watched) hideTicksLeft--;   // it never looks away from a Creaking it still fears
                 if (dist <= fleeDistance - RETURN_TO_FLEE_MARGIN) {
                     phase = Phase.FLEE; // threat closing back in — bolt further away
                     mob.setCrouching(false);
@@ -275,7 +284,13 @@ public final class FleeFromCategoryGoal extends Goal implements DescribableGoal 
             return;
         }
         leap.trackCarry(mob);
-        mob.getLookControl().setLookAt(target.x, target.y, target.z);
+        // Walking to the gap from a Creaking, it backs up to the edge watching it, and only turns to
+        // the gap for the hop itself.
+        if (threat != null && threat.isAlive() && CreakingSense.isCreaking(threat) && !mob.getNavigation().isDone()) {
+            mob.keepEyesOn(threat);
+        } else {
+            mob.getLookControl().setLookAt(target.x, target.y, target.z);
+        }
         if (mob.getNavigation().isDone()) {
             // As close to the gap as vanilla can walk (and the carry reading is clean) → hop, but
             // only from the ground: a hop launched mid-air was seen to carry a mob off the side.
