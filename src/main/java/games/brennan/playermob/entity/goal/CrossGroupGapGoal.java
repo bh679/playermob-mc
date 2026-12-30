@@ -59,12 +59,14 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
     /** Lowest room index of the group this run started on, or {@code NO_CARRIAGE}. */
     private int originGroup = TrainConfinement.NO_CARRIAGE;
     private final CarriageMover mover;
+    private final DeckHoleCrossing holeCrossing;
     private Vec3 target;
 
     public CrossGroupGapGoal(PlayerMobEntity mob, double moveSpeed) {
         this.mob = mob;
         this.moveSpeed = moveSpeed;
         this.mover = new CarriageMover(mob, "cross-gap", moveSpeed, REPATH_INTERVAL);
+        this.holeCrossing = new DeckHoleCrossing(mob, moveSpeed);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -115,10 +117,19 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
         return true;
     }
 
+    /** A more urgent goal waits until a jump over a hole has landed; without steering the mob would drop into it. */
+    @Override
+    public boolean isInterruptable() {
+        return !holeCrossing.isJumping();
+    }
+
     @Override
     public boolean canContinueToUse() {
         if (finished || !mob.isAlive() || mob.isDeadOrDying()) {
             return false;
+        }
+        if (holeCrossing.isJumping()) {
+            return true;   // never abandoned over a hole
         }
         if (!leap.isLaunched()) {
             // Walking to the gap edge: still on the origin group, no combat, not timed out.
@@ -151,6 +162,7 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
             TrainMotionDiag.approachEnd(mob, mob.effectiveTrainMarchDir(), phaseTicks, finished,
                 leap.isClosingIn(), mob.getNavigation().getPath());
         }
+        holeCrossing.reset();
         mob.getNavigation().stop();
         mob.setCrossingGap(false);
         mob.setMarchingCarriages(false);
@@ -184,6 +196,10 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
 
     /** Walk to the gap edge, tracking the train's carry velocity, then hop once settled. */
     private void tickApproach() {
+        if (holeCrossing.tick(mob.effectiveTrainMarchDir())) {
+            settleTicks = 0;
+            return;   // getting over a hole in the floor has its own time limit
+        }
         phaseTicks++;
         leap.trackCarry(mob);
 

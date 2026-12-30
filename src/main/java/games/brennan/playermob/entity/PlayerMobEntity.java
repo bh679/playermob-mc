@@ -857,6 +857,11 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
 
     /** True only while {@link TrainRecoveryGoal} jumps this mob aboard and walks it in from the edge. Never saved. */
     private boolean boarding;
+    /** Bridging a hole in a carriage's floor; see {@link #setBuildingOverHole}. */
+    private boolean buildingOverHole;
+
+    private final games.brennan.playermob.entity.goal.BridgeErrand bridgeErrand =
+        new games.brennan.playermob.entity.goal.BridgeErrand();
 
     /**
      * True only while {@link FleeFromCategoryGoal} is running this mob away from a Shy
@@ -1170,6 +1175,9 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         // villager's real offers. Priority 3 with the other errands, so greeting, following and every
         // fight outrank it; it also stands down itself the moment there's a target.
         this.goalSelector.addGoal(3, new ShopWithVillagerGoal(this, /* speed */ 0.9));
+        // Short of blocks for a bridge over a hole in the train's floor: break some. Just above the train
+        // march (7), which carries the mob back through the train when there are none here.
+        this.goalSelector.addGoal(6, new games.brennan.playermob.entity.goal.GatherBridgeBlocksGoal(this, /* speed */ 0.9));
         // Low-priority idle forage drive: only farms ripe crops when there's
         // nothing more urgent (combat 2, raid/eat/collect 3) to do. Hunting is
         // NOT here — it runs as a target goal so the priority-2 attack goal does
@@ -1998,7 +2006,12 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * {@link AdvanceCarriageGoal}. See {@link #trainExploreDir}.
      */
     public int getTrainExploreDir() {
-        return this.trainExploreDir;
+        return bridgeErrand.facingDir(this.trainExploreDir);
+    }
+
+    /** Fetching blocks to bridge a hole in the train's floor. While it lasts it sets the march direction. */
+    public games.brennan.playermob.entity.goal.BridgeErrand bridgeErrand() {
+        return this.bridgeErrand;
     }
 
     /**
@@ -2026,7 +2039,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * they read.
      */
     public int effectiveTrainMarchDir() {
-        return hasLovedMarchOverride ? lovedMarchDir : this.trainExploreDir;
+        return bridgeErrand.marchDir(hasLovedMarchOverride ? lovedMarchDir : this.trainExploreDir);
     }
 
     /**
@@ -2174,6 +2187,18 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         this.boarding = boarding;
     }
 
+    /**
+     * Set while this mob is bridging a hole in a carriage's floor
+     * ({@link games.brennan.playermob.entity.goal.AdvanceCarriageGoal} and its siblings), so others wait for it.
+     */
+    public void setBuildingOverHole(boolean buildingOverHole) {
+        this.buildingOverHole = buildingOverHole;
+    }
+
+    public boolean isBuildingOverHole() {
+        return this.buildingOverHole;
+    }
+
     @Override
     public boolean isPushable() {
         return !this.boarding && super.isPushable();
@@ -2232,17 +2257,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * when the main hand is already the fastest, or nothing beats an empty hand.
      */
     public boolean equipBetterToolFor(BlockState state) {
-        float bestSpeed = getMainHandItem().getDestroySpeed(state);
-        int bestSlot = -1;
-        for (int i = 0; i < inventory.getContainerSize(); i++) {
-            ItemStack candidate = inventory.getItem(i);
-            if (candidate.isEmpty()) continue;
-            float speed = candidate.getDestroySpeed(state);
-            if (speed > bestSpeed) {
-                bestSpeed = speed;
-                bestSlot = i;
-            }
-        }
+        int bestSlot = betterToolSlot(state);
         if (bestSlot < 0) {
             return false;
         }
@@ -2255,6 +2270,28 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
             if (!leftover.isEmpty()) dropAtLocation(leftover);
         }
         return true;
+    }
+
+    /** The tool {@link #equipBetterToolFor} would leave in the main hand. */
+    public ItemStack bestToolFor(BlockState state) {
+        int slot = betterToolSlot(state);
+        return slot < 0 ? getMainHandItem() : inventory.getItem(slot);
+    }
+
+    /** Backpack slot of the tool fastest on {@code state}, or {@code -1} if none beats the main hand. */
+    private int betterToolSlot(BlockState state) {
+        float bestSpeed = getMainHandItem().getDestroySpeed(state);
+        int bestSlot = -1;
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack candidate = inventory.getItem(i);
+            if (candidate.isEmpty()) continue;
+            float speed = candidate.getDestroySpeed(state);
+            if (speed > bestSpeed) {
+                bestSpeed = speed;
+                bestSlot = i;
+            }
+        }
+        return bestSlot;
     }
 
     /**

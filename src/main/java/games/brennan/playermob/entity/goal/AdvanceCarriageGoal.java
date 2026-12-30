@@ -59,6 +59,7 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
     private final double moveSpeed;
 
     private final CarriageMover mover;
+    private final DeckHoleCrossing holeCrossing;
 
     private final ScanCooldown scanCooldown = new ScanCooldown();
     /** Lowest room index of the group whose end armed the boundary cooldown, or {@code NO_CARRIAGE}. */
@@ -70,6 +71,7 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
         this.mob = mob;
         this.moveSpeed = moveSpeed;
         this.mover = new CarriageMover(mob, "advance", moveSpeed, REPATH_INTERVAL);
+        this.holeCrossing = new DeckHoleCrossing(mob, moveSpeed);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -125,8 +127,17 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
         return group != null && group.lowPIdx() != boundaryGroup;
     }
 
+    /** A more urgent goal waits until a jump over a hole has landed; without steering the mob would drop into it. */
+    @Override
+    public boolean isInterruptable() {
+        return !holeCrossing.isJumping();
+    }
+
     @Override
     public boolean canContinueToUse() {
+        if (holeCrossing.isJumping() && mob.isAlive()) {
+            return true;   // never abandoned over a hole
+        }
         return target != null
             && mob.isAlive()
             && !mob.isDeadOrDying()
@@ -146,6 +157,7 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
 
     @Override
     public void stop() {
+        holeCrossing.reset();
         mob.getNavigation().stop();
         mob.setMarchingCarriages(false);
         target = null;
@@ -160,6 +172,9 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
 
     @Override
     public void tick() {
+        if (holeCrossing.tick(mob.effectiveTrainMarchDir())) {
+            return;   // getting over a hole in the floor has its own time limit
+        }
         phaseTicks++;
         // Re-resolve every tick: the carriage moves, so last tick's world point has drifted. dir 0
         // means a loved player now shares our carriage (travel-with-you idle); a null means we crossed

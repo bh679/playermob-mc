@@ -20,6 +20,8 @@ import net.minecraft.world.phys.AABB;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Decides <em>where the bridge blocks come from</em> and <em>where the next one
@@ -121,23 +123,25 @@ public final class BlockSourcePolicy {
     // ---- Logs → planks (recovery's craft step) ---------------------------
 
     /**
-     * Each base log/stem the mob can turn into 4 matching planks without a table.
-     * Recovery prefers crafting harvested logs into planks (a 4× yield) before
-     * bridging — both more bridge blocks per trip and more player-like. Stripped
-     * logs and wood/hyphae aren't mapped: they're placed directly as-is (they're
-     * still {@link net.minecraft.world.item.BlockItem}s) rather than crafted.
+     * Each log, stem, wood and hyphae, stripped or not, and the planks it makes without a table. A mob prefers
+     * planks to placing the log as it is: a 4× yield, and more player-like.
      */
-    private static final Map<Item, Item> LOG_TO_PLANKS = Map.ofEntries(
-        Map.entry(Items.OAK_LOG, Items.OAK_PLANKS),
-        Map.entry(Items.SPRUCE_LOG, Items.SPRUCE_PLANKS),
-        Map.entry(Items.BIRCH_LOG, Items.BIRCH_PLANKS),
-        Map.entry(Items.JUNGLE_LOG, Items.JUNGLE_PLANKS),
-        Map.entry(Items.ACACIA_LOG, Items.ACACIA_PLANKS),
-        Map.entry(Items.DARK_OAK_LOG, Items.DARK_OAK_PLANKS),
-        Map.entry(Items.MANGROVE_LOG, Items.MANGROVE_PLANKS),
-        Map.entry(Items.CHERRY_LOG, Items.CHERRY_PLANKS),
-        Map.entry(Items.CRIMSON_STEM, Items.CRIMSON_PLANKS),
-        Map.entry(Items.WARPED_STEM, Items.WARPED_PLANKS));
+    private static final Map<Item, Item> LOG_TO_PLANKS = Stream.of(
+        planksFrom(Items.OAK_PLANKS, Items.OAK_LOG, Items.OAK_WOOD, Items.STRIPPED_OAK_LOG, Items.STRIPPED_OAK_WOOD),
+        planksFrom(Items.SPRUCE_PLANKS, Items.SPRUCE_LOG, Items.SPRUCE_WOOD, Items.STRIPPED_SPRUCE_LOG, Items.STRIPPED_SPRUCE_WOOD),
+        planksFrom(Items.BIRCH_PLANKS, Items.BIRCH_LOG, Items.BIRCH_WOOD, Items.STRIPPED_BIRCH_LOG, Items.STRIPPED_BIRCH_WOOD),
+        planksFrom(Items.JUNGLE_PLANKS, Items.JUNGLE_LOG, Items.JUNGLE_WOOD, Items.STRIPPED_JUNGLE_LOG, Items.STRIPPED_JUNGLE_WOOD),
+        planksFrom(Items.ACACIA_PLANKS, Items.ACACIA_LOG, Items.ACACIA_WOOD, Items.STRIPPED_ACACIA_LOG, Items.STRIPPED_ACACIA_WOOD),
+        planksFrom(Items.DARK_OAK_PLANKS, Items.DARK_OAK_LOG, Items.DARK_OAK_WOOD, Items.STRIPPED_DARK_OAK_LOG, Items.STRIPPED_DARK_OAK_WOOD),
+        planksFrom(Items.MANGROVE_PLANKS, Items.MANGROVE_LOG, Items.MANGROVE_WOOD, Items.STRIPPED_MANGROVE_LOG, Items.STRIPPED_MANGROVE_WOOD),
+        planksFrom(Items.CHERRY_PLANKS, Items.CHERRY_LOG, Items.CHERRY_WOOD, Items.STRIPPED_CHERRY_LOG, Items.STRIPPED_CHERRY_WOOD),
+        planksFrom(Items.CRIMSON_PLANKS, Items.CRIMSON_STEM, Items.CRIMSON_HYPHAE, Items.STRIPPED_CRIMSON_STEM, Items.STRIPPED_CRIMSON_HYPHAE),
+        planksFrom(Items.WARPED_PLANKS, Items.WARPED_STEM, Items.WARPED_HYPHAE, Items.STRIPPED_WARPED_STEM, Items.STRIPPED_WARPED_HYPHAE))
+        .flatMap(m -> m.entrySet().stream()).collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+
+    private static Map<Item, Item> planksFrom(Item planks, Item log, Item wood, Item strippedLog, Item strippedWood) {
+        return Map.of(log, planks, wood, planks, strippedLog, planks, strippedWood, planks);
+    }
 
     /** True if {@code stack} is a log/stem {@link #planksFromLog} can convert. */
     public static boolean isCraftableLog(ItemStack stack) {

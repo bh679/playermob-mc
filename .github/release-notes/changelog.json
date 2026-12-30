@@ -2001,6 +2001,25 @@
       "released": true,
       "released_in": "v0.165.0",
       "released_at": "2026-12-30T15:37:45Z"
+    },
+    {
+      "id": "avoid-train-floor-holes",
+      "version": "0.166.0",
+      "type": "fix",
+      "title": "PlayerMobs stop falling into holes in the Dungeon Train",
+      "summary": "PlayerMobs now see a hole in a moving Dungeon Train's floor for what it is. They walk round it if they can. If the hole goes right across the carriage, they jump it or build a bridge.",
+      "highlights": [
+        "Skilled mobs jump holes up to 4 blocks long; the least skilled manage 2",
+        "Anything longer gets a bridge, made from blocks the mob is carrying",
+        "Short of blocks? The mob breaks some, wood first, and goes back through the train for more if it has to",
+        "One mob fetches and builds while the others wait, then they all cross",
+        "With mobGriefing off, mobs break and build nothing, and stop at the edge"
+      ],
+      "pr": 327,
+      "date": "2026-12-30",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }

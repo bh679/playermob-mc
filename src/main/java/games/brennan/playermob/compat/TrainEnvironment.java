@@ -1,6 +1,8 @@
 package games.brennan.playermob.compat;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
+import java.util.function.IntPredicate;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -233,6 +235,30 @@ public interface TrainEnvironment {
      * train mod.
      */
     default HoleExit holeExit(Entity self, AABB carriageBox) { return null; }
+
+    /**
+     * The hole in the carriage's floor that bars {@code self}'s way along the train, or {@code null} if there
+     * is none near or there is a way round it. Always {@code null} without a train mod.
+     *
+     * @param dir which way along the train, {@code -1} or {@code +1}
+     */
+    default DeckHole holeAhead(Entity self, int dir) { return null; }
+
+    /**
+     * A block on {@code self}'s carriage group worth breaking for a bridge, or {@code null}, in its block frame
+     * ({@link #toBlockFrame}). Never a floor, a roof, a door, or a wall block that would leave a gap to fall
+     * out of. Always {@code null} without a train mod.
+     *
+     * @param allowedX which X, in the block frame, to look at
+     * @param rank     how much a block is wanted: lower is better, negative is not at all
+     */
+    default BridgeBlockFinder.Source bridgeBlockSource(Entity self, IntPredicate allowedX, BlockRank rank) { return null; }
+
+    /** See {@link #bridgeBlockSource}. */
+    @FunctionalInterface
+    interface BlockRank {
+        int of(BlockState state, BlockPos pos);
+    }
 
     /**
      * The middle of the deck straight across from where {@code self} stands on it, in world space, or

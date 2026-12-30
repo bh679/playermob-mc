@@ -90,6 +90,17 @@ public final class TrainConfinement {
         return environment.holeExit(self, carriageBox);
     }
 
+    /** The hole in the floor barring the way in {@code dir}, or {@code null}; see {@link TrainEnvironment#holeAhead}. */
+    public static DeckHole holeAhead(Entity self, int dir) {
+        return environment.holeAhead(self, dir);
+    }
+
+    /** A block on this carriage to break for a bridge, or {@code null}; see {@link TrainEnvironment#bridgeBlockSource}. */
+    public static BridgeBlockFinder.Source bridgeBlockSource(Entity self, java.util.function.IntPredicate allowedX,
+                                                             TrainEnvironment.BlockRank rank) {
+        return environment.bridgeBlockSource(self, allowedX, rank);
+    }
+
     /**
      * The middle of the deck straight across from {@code self}, or {@code null} if it can't walk there;
      * see {@link TrainEnvironment#deckMiddle}.

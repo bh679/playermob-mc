@@ -10,7 +10,8 @@ import net.minecraft.world.phys.Vec3;
  * <p>The open end of a group is only three blocks wide, with track right below its sides. That
  * track is lower than the train's box, so the height limit covers it.</p>
  *
- * @param minY lowest cell a mob aboard can stand in
+ * @param minY the level of the floor's own blocks: a mob stands above it, and in it only where something
+ *             fills it (see {@link #isFloorLevel})
  * @param minZ first cell across the train
  * @param maxZ last cell across the train
  */
@@ -19,7 +20,7 @@ record DeckBand(int minY, int minZ, int maxZ) {
     /** Carriage blocks are stored in chunk-aligned plots, so two carriages' frames differ by this step. */
     private static final int PLOT_STEP = 16;
     /** A search starts in the mob's own cell or one beside it. */
-    private static final int START_SLACK = 2;
+    static final int START_SLACK = 2;
 
     /**
      * The band for a search that starts at cell ({@code startY}, {@code startZ}).
@@ -52,5 +53,13 @@ record DeckBand(int minY, int minZ, int maxZ) {
     /** Whether a mob standing in cell ({@code y}, {@code z}) is on the train. */
     boolean holds(int y, int z) {
         return y >= minY && z >= minZ && z <= maxZ;
+    }
+
+    /**
+     * Whether cell height {@code y} is that of the floor's blocks. An empty cell there is a hole in the
+     * floor: the track's rails under it make it look like somewhere to stand.
+     */
+    boolean isFloorLevel(int y) {
+        return y == minY;
     }
 }

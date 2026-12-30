@@ -34,6 +34,9 @@ import games.brennan.dungeontrain.ship.ManagedShip;
 import games.brennan.dungeontrain.ship.Shipyards;
 import games.brennan.dungeontrain.train.Trains;
 import games.brennan.playermob.PlayerMobConfig;
+import games.brennan.playermob.compat.BridgeBlockFinder;
+import games.brennan.playermob.compat.DeckHole;
+import games.brennan.playermob.compat.DeckHoleFinder;
 import games.brennan.playermob.compat.PositionMemo;
 import games.brennan.playermob.compat.TrainEnvironment;
 import games.brennan.playermob.entity.goal.BoardingLeap;
@@ -73,6 +76,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.function.IntPredicate;
 
 /**
  * Dungeon Train-backed {@link TrainEnvironment}. The only class in PlayerMob that
@@ -456,6 +460,77 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
                     carriageWorldBox, deck, place);
         }
         return deck == null || place == null ? null : new TrainEnvironment.HoleExit(deck, place.x, place.z);
+    }
+
+    @Override
+    public DeckHole holeAhead(Entity self, int dir) {
+        Trains.Carriage c = carriageAt(self);
+        AABBdc bb = c == null ? null : c.ship().worldAABB();
+        if (bb == null || !(self.level() instanceof ServerLevel level)) {
+            return null;
+        }
+        ManagedShip ship = c.ship();
+        Vector3d at = ship.worldToShip(new Vector3d(self.getX(), self.getY() + DECK_WOBBLE, self.getZ()));
+        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
+        return DeckHoleFinder.find((x, y, z) -> heightOf(level, cell.set(x, y, z)),
+                deckOf(ship, bb),
+                BlockPos.containing(at.x, at.y, at.z), dir);
+    }
+
+    @Override
+    public BridgeBlockFinder.Source bridgeBlockSource(Entity self, IntPredicate allowedX, BlockRank rank) {
+        Trains.Carriage c = carriageAt(self);
+        AABBdc bb = c == null ? null : c.ship().worldAABB();
+        if (bb == null || !(self.level() instanceof ServerLevel level)) {
+            return null;
+        }
+        int length = c.provider().dims().length();
+        Integer startX = carriagesStartX(c, length);
+        if (startX == null) {
+            return null;   // unknown layout: never lose a wall
+        }
+        DeckHoleFinder.Deck deck = deckOf(c.ship(), bb);
+        Vector3d at = c.ship().worldToShip(new Vector3d(self.getX(), self.getY() + DECK_WOBBLE, self.getZ()));
+        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
+        BridgeBlockFinder.Cells cells = new BridgeBlockFinder.Cells() {
+            @Override
+            public boolean isSolid(int x, int y, int z) {
+                BlockState state = level.getBlockState(cell.set(x, y, z));
+                return state.getBlock() instanceof DoorBlock || heightOf(level, cell) > 0.5;
+            }
+
+            @Override
+            public int rank(BlockPos pos) {
+                BlockState state = level.getBlockState(pos);
+                return state.hasBlockEntity() || state.getDestroySpeed(level, pos) < 0 ? -1 : rank.of(state, pos);
+            }
+        };
+        BridgeBlockFinder.Room room = new BridgeBlockFinder.Room(deck, deck.floorY() + c.provider().dims().height() - 1, x -> {
+            int column = Math.floorMod(x - startX, length);
+            return column == 0 || column == length - 1;
+        });
+        return BridgeBlockFinder.find(cells, room, BlockPos.containing(at.x, at.y, at.z), allowedX);
+    }
+
+    /** The extent of a carriage group in its own block frame. */
+    private static DeckHoleFinder.Deck deckOf(ManagedShip ship, AABBdc bb) {
+        // Read half a block in, never on a boundary, which the train's wobble moves about.
+        Vector3d low = ship.worldToShip(new Vector3d(bb.minX() + 0.5, Math.round(bb.minY()) + 0.5, bb.minZ() + 0.5));
+        Vector3d high = ship.worldToShip(new Vector3d(bb.maxX() - 0.5, bb.minY() + 0.5, bb.maxZ() - 0.5));
+        return new DeckHoleFinder.Deck(Mth.floor(low.y), Mth.floor(low.x), Mth.floor(high.x), Mth.floor(low.z), Mth.floor(high.z));
+    }
+
+    /** How high the block in this cell stands, as something to walk on or into. A door counts as open: mobs open them. */
+    private static double heightOf(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        if (state.isAir() || state.getBlock() instanceof DoorBlock) {
+            return 0.0;
+        }
+        if (!state.getFluidState().isEmpty()) {
+            return 1.0;   // water in a floor is swum across, not fallen through
+        }
+        VoxelShape shape = state.getCollisionShape(level, pos);
+        return shape.isEmpty() ? 0.0 : shape.max(Direction.Axis.Y);
     }
 
     /** True if the mob is level with the top of a full block on the track, with no carriage floor above it. */

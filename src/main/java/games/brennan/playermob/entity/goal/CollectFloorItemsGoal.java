@@ -7,6 +7,7 @@ import games.brennan.playermob.compat.TrainConfinement;
 import games.brennan.playermob.entity.PlayerMobEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 
 import java.util.EnumSet;
@@ -38,6 +39,8 @@ public final class CollectFloorItemsGoal extends Goal implements DescribableGoal
     private static final int POST_VISIT_COOLDOWN = 10;    // 0.5s after a pickup before rescanning
     private static final int EMPTY_SCAN_COOLDOWN = 20;    // 1s between scans when nothing found
     private static final double REACH_DISTANCE_SQR = 4.0; // 2 blocks
+    /** How long an item with no way to it, such as one lying in a hole in a train's floor, is left alone. */
+    private static final int OUT_OF_REACH_TICKS = 200;
 
     private enum Phase { IDLE, PATHING }
 
@@ -49,6 +52,7 @@ public final class CollectFloorItemsGoal extends Goal implements DescribableGoal
     private int phaseTicks = 0;
     private int scanCooldown = 0;
     private ItemEntity target;
+    private final LeaveAlone outOfReach = new LeaveAlone(OUT_OF_REACH_TICKS);
 
     public CollectFloorItemsGoal(PlayerMobEntity mob, double moveSpeed, double scanRadius) {
         this.mob = mob;
@@ -136,6 +140,12 @@ public final class CollectFloorItemsGoal extends Goal implements DescribableGoal
         } else if (mob.getNavigation().isDone()) {
             // Path finished short of reach (item nudged by slopes/flow) — re-issue.
             mob.getNavigation().moveTo(target, moveSpeed);
+            Path again = mob.getNavigation().getPath();
+            if (again == null || !again.canReach()) {
+                // As near as it gets. Searching again every tick finds nothing new and is slow.
+                outOfReach.add(target.getId(), mob.tickCount);
+                stop();
+            }
         }
     }
 
@@ -144,7 +154,8 @@ public final class CollectFloorItemsGoal extends Goal implements DescribableGoal
         List<ItemEntity> nearby = mob.level().getEntitiesOfClass(
             ItemEntity.class, box,
             // wantsFloorItem, not wantsToPickUp: some items are wanted only from the player who threw them.
-            e -> e.isAlive() && !e.hasPickUpDelay() && mob.wantsFloorItem(e)
+            e -> e.isAlive() && !e.hasPickUpDelay() && !outOfReach.contains(e.getId(), mob.tickCount)
+                && mob.wantsFloorItem(e)
                 && TrainConfinement.allowsTarget(mob, e));
         ItemEntity closest = null;
         double closestDistSq = Double.MAX_VALUE;
