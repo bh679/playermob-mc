@@ -11,7 +11,8 @@ import java.util.List;
 
 /**
  * Finds somewhere beside the train with open sky to build a tower, for a mob that stands under
- * something: a flight of stairs, another mob's tower, or in a ladder, where a jump only climbs.
+ * something: a flight of stairs, another mob's tower, or in a ladder, where a jump only climbs. Also for
+ * a mob that shares its column with another, so that neither can place a block.
  */
 final class BuildSpotFinder {
 
@@ -42,8 +43,22 @@ final class BuildSpotFinder {
         return false;
     }
 
-    /** The nearest cell on the mob's side of {@code carriage} it can walk to and build up from, or {@code null}. */
-    static BlockPos find(PlayerMobEntity mob, AABB carriage, int topY) {
+    /** True if somebody else stands in the column a tower from {@code spot} up to {@code topY} would fill. */
+    private static boolean isTaken(ServerLevel level, PlayerMobEntity mob, BlockPos spot, int topY) {
+        return !level.getEntities(mob, column(spot, topY), e -> e.blocksBuilding).isEmpty();
+    }
+
+    /** The space a tower from {@code spot} fills, with the mob on top of it. */
+    static AABB column(BlockPos spot, int topY) {
+        return new AABB(spot.getX(), spot.getY(), spot.getZ(),
+                spot.getX() + 1.0, Math.max(spot.getY(), topY) + BODY_HEIGHT, spot.getZ() + 1.0);
+    }
+
+    /**
+     * The nearest cell on the mob's side of {@code carriage} it can walk to and build up from, or {@code null}.
+     * With {@code elsewhere}, never the column it is in already.
+     */
+    static BlockPos find(PlayerMobEntity mob, AABB carriage, int topY, boolean elsewhere) {
         if (!(mob.level() instanceof ServerLevel level)) return null;
         int side = mob.getZ() < (carriage.minZ + carriage.maxZ) / 2.0 ? -1 : 1;
         int first = ClimbRouteFinder.firstColumn(carriage, side);
@@ -51,8 +66,10 @@ final class BuildSpotFinder {
         List<BlockPos> spots = new ArrayList<>();
         for (int out = 0; out < BUILD_COLUMNS; out++) {
             for (int dx = -SCAN_X; dx <= SCAN_X; dx++) {
-                BlockPos spot = groundAt(level, new BlockPos(feet.getX() + dx, feet.getY(), first + side * out));
-                if (spot != null && !isBlocked(level, spot, topY)) spots.add(spot);
+                BlockPos around = new BlockPos(feet.getX() + dx, feet.getY(), first + side * out);
+                if (elsewhere && around.equals(feet)) continue;
+                BlockPos spot = groundAt(level, around);
+                if (spot != null && !isBlocked(level, spot, topY) && !isTaken(level, mob, spot, topY)) spots.add(spot);
             }
         }
         return spots.stream()

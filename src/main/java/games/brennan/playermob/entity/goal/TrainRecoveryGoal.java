@@ -209,7 +209,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * centred at this inset sits entirely in the half of the block away from the track, clear of
      * the passing carriage that would otherwise body-check it off its own pillar.
      */
-    private static final double PILLAR_BACK_INSET = 0.3;
+    private static final double PILLAR_BACK_INSET = BoardingLeap.PILLAR_INSET;
     /**
      * Lay the step-off as a short STRIP of this many blocks along the direction of travel, all in
      * one go, rather than a single block. A 1-wide target is easy to miss: the train carries the
@@ -447,6 +447,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private Vec3 stepInTarget;                     // middle of the deck, being walked to after a landing; null = not
     private int stepInTicks = 0;                   // ticks spent walking there
     private boolean buildHigher = false;           // waited level with the deck in vain: go up over the railings
+    private int failedHops = 0;                    // jumps in a row that ended without a block under the mob
     private int towerPlacements = 0;               // blocks placed while TOWERING (excludes the step off the bed)
     private int bridgeStallTicks = 0;              // ticks in BRIDGE with no placement and no height gained
     private double lastBridgeY = -1.0e9;           // mob y at the last BRIDGE progress check
@@ -480,7 +481,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private int toolReadyTick = 0;     // tick the post-tool-swap pause ends
     private boolean diggingBank = false;   // the gather target is in the way to the train, not wanted as a block
     private boolean climbingBank = false;  // building up on the spot to get over a bank it can't dig
-    private Vec3 hopTarget;                // where it is hopping to, up the last block of a bank; null if it isn't
+    private Vec3 hopTarget;                // where it is hopping to, up a step or a bank or over to the next column; null if it isn't
 
     private final DeckHoleEscape holeEscape;
 
@@ -654,6 +655,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         climbingBank = false;
         hopTarget = null;
         towerPlacements = 0;
+        failedHops = 0;
         buildHigher = false;
         buildSpot = null;
         nextBuildSpotTick = 0;
@@ -1139,23 +1141,14 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // inside boarding reach so a hop can land.)
         // Beside the carriage AND high enough that a leap is a drop-in → hold and let an opening
         // slide into reach (tryBoardNow leaps the moment one does). Bounded: if none comes within
-        // WAIT_FOR_OPENING_TICKS, tower higher instead. Gated on readyToBoard, NOT merely on being
+        // BoardingLeap.LOW_WAIT_TICKS, tower up to the cap, over the railings. Gated on readyToBoard, NOT merely on being
         // at deck level: waiting level with the deck just parks the mob beside a wall it can never
         // get over, which is how it ended up hopping into the carriage flank forever.
         if (readyToBoard(box)) {
-            waitingTicks++;
             traceTick("approach WAIT-FOR-OPENING mobY={} deckMinY={} horizDist={} waiting={}/{}",
                     f(mob.getY()), f(box.minY), f(horizontalDistToBox(box)),
-                    waitingTicks, WAIT_FOR_OPENING_TICKS);
-            if (waitingTicks <= WAIT_FOR_OPENING_TICKS) {
-                waitForOpening(box);
-                return;
-            }
-            // Still no opening. The tower height is a HARD cap (two blocks over the rails), so we
-            // do not climb any higher — keep holding and take the first opening that comes. If none
-            // ever does, the stall/global backstops release the mob rather than it building a spire.
-            trace("approach WAIT timed out after {} ticks — holding at capped tower height", waitingTicks);
-            waitingTicks = 0;
+                    waitingTicks, BoardingLeap.LOW_WAIT_TICKS);
+            waitForOpening(box);
             return;
         }
         waitingTicks = 0;   // not holding station → the wait clock only counts consecutive ticks
@@ -1976,17 +1969,17 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * beside the train first. Returns true while on the way.
      */
     private boolean moveToOpenColumn(AABB box) {
-        if (towerPlacements > 0 || !(mob.level() instanceof ServerLevel level)) return false;
+        if (!(mob.level() instanceof ServerLevel level)) return false;
         BlockPos feet = mob.blockPosition();
-        if (buildSpot == null) {
-            if (mob.tickCount < nextBuildSpotTick || !atBuildUpColumn(box)
+        if (buildSpot == null && !leaveUselessColumn(feet, box)) {
+            if (towerPlacements > 0 || mob.tickCount < nextBuildSpotTick || !atBuildUpColumn(box)
                     || BoardingLeap.isLevelWithDeck(feet.getY(), box)
                     || !BuildSpotFinder.isBlocked(level, feet, towerCapY(box))) {
                 return false;
             }
             if (!mob.onGround()) return mob.onClimbable();   // let go, and slide down the ladder
             nextBuildSpotTick = mob.tickCount + CLIMB_RESCAN_TICKS;
-            buildSpot = BuildSpotFinder.find(mob, box, towerCapY(box));
+            buildSpot = BuildSpotFinder.find(mob, box, towerCapY(box), false);
             buildSpotTicks = 0;
             trace("bridge blocked overhead at {} → build at {}", feet, buildSpot);
             if (buildSpot == null) return false;
@@ -2000,6 +1993,29 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             mob.getNavigation().moveTo(ClimbRouteFinder.pathTo(mob, buildSpot, 0), moveSpeed);
         }
         return true;
+    }
+
+    /**
+     * If jump after jump ends without a block placed, pick another spot to build on. Mobs that fell off
+     * together end up in one column, each standing where the other's block goes; or something overhead cuts
+     * the jumps short. True once a spot is picked.
+     */
+    private boolean leaveUselessColumn(BlockPos feet, AABB box) {
+        if (!BoardingLeap.shouldLeaveColumn(failedHops, hasLowerIdBeside()) || !mob.onGround()) {
+            return false;
+        }
+        failedHops = 0;
+        buildSpot = BuildSpotFinder.find(mob, box, towerCapY(box), true);
+        buildSpotTicks = 0;
+        pillarColumn = null;
+        trace("bridge no use building at {} → build at {}", feet, buildSpot);
+        return buildSpot != null;
+    }
+
+    /** One of two mobs in each other's way has to go first: the one that spawned last. */
+    private boolean hasLowerIdBeside() {
+        return !mob.level().getEntitiesOfClass(PlayerMobEntity.class, mob.getBoundingBox().inflate(0.5, 1.5, 0.5),
+                other -> other != mob && other.getId() < mob.getId()).isEmpty();
     }
 
     /**
@@ -2037,7 +2053,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // Aim above a single block left in the way, or the mob walks into it instead of hopping up.
         boolean hop = isInTheWay(floor.above());
         Vec3 next = new Vec3(floor.getX() + 0.5, floor.getY() + (hop ? 2.0 : 1.0), floor.getZ() + 0.5);
-        hopTarget = hop ? next : null;
+        hopTarget = next;   // whatever makes it hop, it goes on from there and not back to its own column
         mob.getMoveControl().setWantedPosition(next.x, next.y, next.z, moveSpeed);
     }
 
@@ -2152,6 +2168,11 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // Already a usable step here (existing stairs/terrain — possibly one this or another
         // mob built)? Climb it instead of rebuilding; just walk on, no placement.
         if (isStandableStep(place)) {
+            if (mob.onGround()) {
+                // Keep going in mid-hop: up there it reads as high enough for a tower, and would be
+                // pulled back to its own column, hopping back and forth beside the step.
+                hopTarget = new Vec3(place.getX() + 0.5, place.getY() + 1.0, place.getZ() + 0.5);
+            }
             return;
         }
         // A solid-but-unreplaceable block (vanilla stairs, a slab, a fence) can never be built on:
@@ -2233,9 +2254,9 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         Vec3 dm = mob.getDeltaMovement();
         double holdZ = pillarHoldZ(box);
         double vz = Mth.clamp((holdZ - mob.getZ()) * 0.3, -0.08, 0.08);
-        // Centred along the line, and inset by half its width across it: any part of the mob under the
+        // Centred along the line, and inset by a little over half its width across it: any part of the mob under the
         // next column would hit its head on whatever is there, such as another mob's tower.
-        double vx = Mth.clamp((mob.blockPosition().getX() + 0.5 - mob.getX()) * 0.3, -0.08, 0.08);
+        double vx = driftToColumnMiddle();
         mob.setDeltaMovement(vx, dm.y, vz);
         // Drop a captured column we've been shoved away from: while airborne the apex test below
         // can never match a column we're no longer above, and the onGround re-capture never runs,
@@ -2250,11 +2271,13 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
         if (mob.onGround()) {
             BlockPos feet = mob.blockPosition();
+            if (clearUnderfoot(feet)) return;
             boolean ordinaryJump = mob.level().getBlockState(feet).canBeReplaced();
             // Look down before leaving the ground: the top of a jump is too short to turn the head in.
             if (!mob.placementAim().aimAtCell(ordinaryJump ? feet : feet.above())) {
                 return;
             }
+            if (pillarColumn != null) failedHops++;    // still set: the last jump placed nothing
             if (ordinaryJump) {
                 pillarColumn = feet;                   // the space we're about to vacate
                 mob.getJumpControl().jump();
@@ -2444,11 +2467,23 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * bonking the wall. Zero horizontal drift so the mob doesn't wander off its tower top.
      * Waiting counts as progress, bounded only by the global backstop. {@link #tryBoardNow}
      * catches the moment an opening arrives.
+     *
+     * <p>Below the tower's cap the railings hide most openings, so there it only waits
+     * {@link BoardingLeap#LOW_WAIT_TICKS} and then builds the rest.</p>
      */
     private void waitForOpening(AABB box) {
+        waitingTicks++;
+        if (BoardingLeap.isLowWaitOver(mob.blockPosition().getY(), towerCapY(box), waitingTicks) && canBuildToCap(box)) {
+            trace("WAIT over after {} ticks at mobY={} → build up to {}", waitingTicks, f(mob.getY()), towerCapY(box));
+            waitingTicks = 0;
+            buildHigher = true;
+            commitToBuildUp();
+            return;
+        }
         mob.getNavigation().stop();
         Vec3 dm = mob.getDeltaMovement();
-        mob.setDeltaMovement(0.0, dm.y, 0.0);
+        // In the middle of its column: a shoulder over the edge stops the mob beside it from building.
+        mob.setDeltaMovement(driftToColumnMiddle(), dm.y, 0.0);
         mob.getLookControl().setLookAt(
             (box.minX + box.maxX) / 2.0, box.minY + 1.0, (box.minZ + box.maxZ) / 2.0);
         // Waiting HERE counts as progress: entry is gated on being genuinely at deck level and
@@ -2460,6 +2495,36 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // this mark: that was written before the deck-height gate existed, and with the gate in
         // place a correctly-parked mob should not be timed out of a wait it is winning.)
         markProgress();
+    }
+
+    /**
+     * Break a carpet, mushroom or the like that the mob stands in. No block can go in its cell, and from so
+     * low a jump doesn't reach the cell above, so the mob would hop there for ever. Returns true if it did.
+     */
+    private boolean clearUnderfoot(BlockPos feet) {
+        if (!(mob.level() instanceof ServerLevel level) || !mobGriefingOn()) return false;
+        BlockState state = level.getBlockState(feet);
+        if (state.canBeReplaced() || BlockSourcePolicy.isProtectedTrackBlock(state) || !state.getFluidState().isEmpty()) {
+            return false;
+        }
+        VoxelShape shape = state.getCollisionShape(level, feet);
+        double height = shape.isEmpty() ? 0.0 : shape.max(Direction.Axis.Y);
+        if (!BoardingLeap.isLitter(height, state.getDestroySpeed(level, feet))) return false;
+        MiningMath.breakLikePlayer(level, feet, mob);
+        return true;
+    }
+
+    /** Speed along the track that eases the mob to the middle of the block it stands on. */
+    private double driftToColumnMiddle() {
+        return Mth.clamp((mob.blockPosition().getX() + 0.5 - mob.getX()) * 0.3, -0.08, 0.08);
+    }
+
+    /** True if the mob has (or is given) blocks, and nothing overhead stops a tower where it stands. */
+    private boolean canBuildToCap(AABB box) {
+        return mob.level() instanceof ServerLevel level
+                && !BuildSpotFinder.isBlocked(level, mob.blockPosition(), towerCapY(box))
+                && (BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) > 0
+                        || grantRecoveryPlanks("waiting below the railings with empty backpack"));
     }
 
     /** True if {@code pos}'s column lies within the carriage footprint (i.e. under the deck). */
@@ -2553,6 +2618,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
 
         BlockState state = blockItem.getBlock().defaultBlockState();
         level.setBlock(pos, state, Block.UPDATE_ALL);
+        failedHops = 0;
         stack.shrink(1);
         if (stack.isEmpty()) {
             mob.getInventory().setItem(slot, ItemStack.EMPTY);
