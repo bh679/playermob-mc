@@ -72,6 +72,8 @@ class BlockSourcePolicyTest {
     @Test
     void craftableLogConvertsToFourMatchingPlanks() {
         assertTrue(BlockSourcePolicy.isCraftableLog(new ItemStack(Items.SPRUCE_LOG)));
+        assertTrue(BlockSourcePolicy.planksFromLog(new ItemStack(Items.SPRUCE_WOOD)).is(Items.SPRUCE_PLANKS));
+        assertTrue(BlockSourcePolicy.planksFromLog(new ItemStack(Items.STRIPPED_WARPED_HYPHAE)).is(Items.WARPED_PLANKS));
         assertFalse(BlockSourcePolicy.isCraftableLog(new ItemStack(Items.OAK_PLANKS)), "planks aren't logs");
         assertFalse(BlockSourcePolicy.isCraftableLog(new ItemStack(Items.STICK)));
 

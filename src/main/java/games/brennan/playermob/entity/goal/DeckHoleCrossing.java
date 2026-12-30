@@ -28,8 +28,9 @@ import java.util.List;
  * {@link AdvanceCarriageGoal} and {@link CrossGroupGapGoal}.
  *
  * <p>The mob's movement skill sets the longest hole it jumps. Anything longer it bridges, one block at a
- * time, at the pace of its building skill. The bridge stays, so others can walk over it. A mob that may not
- * build stops at the edge.</p>
+ * time, at the pace of its building skill, with blocks it carries; if it has too few it goes to get some
+ * ({@link BridgeErrand}). The bridge stays, so others can walk over it. A mob that may not build stops at the
+ * edge.</p>
  *
  * <p>Positions are kept in the carriage's block frame, where the hole stands still.</p>
  */
@@ -68,6 +69,10 @@ final class DeckHoleCrossing {
     /** A mob waits for another that is building within this distance. */
     private static final double BUILDER_DISTANCE = 6.0;
 
+    /** As far as a mob gets that is fetching blocks. */
+    private static final double FETCHER_DISTANCE = 96.0;
+    private static final int FETCHER_CHECK_TICKS = 20;
+
     private final PlayerMobEntity mob;
     private final double moveSpeed;
 
@@ -77,6 +82,8 @@ final class DeckHoleCrossing {
     private int nextPlaceTick;
     private int leaveAloneUntil;
     private int ticksWithoutProgress;
+    private int nextFetcherCheckTick;
+    private boolean someoneFetching;
     private boolean building;
     private boolean steady;
 
@@ -140,6 +147,9 @@ final class DeckHoleCrossing {
             mob.getNavigation().stop();
             return true;
         }
+        if (!jumps && BridgeBlocks.supply(mob.getInventory()) < hole.length()) {
+            return fetchBlocks();
+        }
         Vec3 at = framePos();
         if (!isAtEdge(at)) {
             walkToEdge();
@@ -154,6 +164,39 @@ final class DeckHoleCrossing {
             tickBuild(at);
         }
         return true;
+    }
+
+    /**
+     * Too few blocks for a bridge: go and get some, unless another mob is out getting them. True while waiting
+     * for that one; otherwise the owning goal is left to itself, and {@link GatherBridgeBlocksGoal} takes over.
+     */
+    private boolean fetchBlocks() {
+        if (mob.tickCount >= nextFetcherCheckTick) {
+            nextFetcherCheckTick = mob.tickCount + FETCHER_CHECK_TICKS;
+            someoneFetching = isSomeoneFetching();
+        }
+        if (someoneFetching) {
+            ticksWithoutProgress = 0;
+            mob.getNavigation().stop();
+            return true;
+        }
+        BridgeErrand errand = mob.bridgeErrand();
+        if (errand.mayStart(mob.tickCount)) {
+            trace("SHORT {} has={}", hole, BridgeBlocks.supply(mob.getInventory()));
+            errand.start(hole, mob.tickCount);
+        } else {
+            if (errand.isActive()) {
+                errand.giveUp(mob.tickCount);   // on the way back, and stopped by another hole
+            }
+            leaveAloneUntil = mob.tickCount + LEAVE_ALONE_TICKS;
+        }
+        reset();
+        return false;
+    }
+
+    private boolean isSomeoneFetching() {
+        return !mob.level().getEntitiesOfClass(PlayerMobEntity.class, mob.getBoundingBox().inflate(FETCHER_DISTANCE, 4.0, 6.0),
+                other -> other != mob && other.bridgeErrand().isFor(hole)).isEmpty();
     }
 
     // ---- To the edge ------------------------------------------------------
@@ -272,8 +315,8 @@ final class DeckHoleCrossing {
         if (!inPlace || !looking || mob.tickCount < nextPlaceTick) {
             return;
         }
-        if (BridgeBlocks.firmSlot(mob.getInventory()) < 0) {
-            BridgeBlocks.grantPlanks(mob, hole.length());
+        if (BridgeBlocks.firmSlot(mob.getInventory()) < 0 && BridgeBlocks.makePlanks(mob.getInventory())) {
+            mob.swing(InteractionHand.MAIN_HAND);
         }
         if (place(cell)) {
             nextPlaceTick = mob.tickCount + placeInterval();
