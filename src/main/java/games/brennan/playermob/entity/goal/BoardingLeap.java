@@ -32,6 +32,13 @@ public final class BoardingLeap {
     /** A stairway must climb at least this far above the mob; less is just the ground. */
     static final int MIN_STAIRS_RISE = 2;
 
+    /** How long a mob level with the deck, but short of its tower's full height, waits before building the rest. */
+    static final int LOW_WAIT_TICKS = 40;
+    /** Tries at placing a block where somebody stands (about three to a jump) before building elsewhere. */
+    static final int TAKEN_LIMIT = 10;
+    /** The same for the mob that was there first, so that two in each other's way don't both leave. */
+    static final int TAKEN_LIMIT_FIRST = 30;
+
     /** Walking speed (blocks a tick) from the landing spot to the middle of the deck. */
     static final double STEP_IN_SPEED = 0.15;
     /** Near enough to the middle (blocks): the narrowest deck, three wide, still has floor all round. */
@@ -60,6 +67,16 @@ public final class BoardingLeap {
     /** True if a route up to {@code topFeetY} really climbs, rather than being the ground the mob is on. */
     static boolean leadsUp(int feetY, int topFeetY) {
         return topFeetY - feetY >= MIN_STAIRS_RISE;
+    }
+
+    /** True once a mob waiting for an opening below {@code capY}, where railings hide most, should build up. */
+    static boolean isLowWaitOver(int feetY, int capY, int waitedTicks) {
+        return feetY < capY && waitedTicks > LOW_WAIT_TICKS;
+    }
+
+    /** True once a mob should give up on its column: somebody was in the way of its block {@code taken} times. */
+    static boolean shouldLeaveColumn(int taken, boolean otherWasFirst) {
+        return taken >= (otherWasFirst ? TAKEN_LIMIT : TAKEN_LIMIT_FIRST);
     }
 
     /** True once a mob walking in from its landing should stop: it is at the middle, or out of time. */

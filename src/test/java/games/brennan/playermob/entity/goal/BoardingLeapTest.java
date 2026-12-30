@@ -26,6 +26,21 @@ class BoardingLeapTest {
     }
 
     @Test
+    void aMobBelowItsTowersHeightOnlyWaitsAWhile() {
+        assertFalse(BoardingLeap.isLowWaitOver(79, 80, BoardingLeap.LOW_WAIT_TICKS), "an opening may still come");
+        assertTrue(BoardingLeap.isLowWaitOver(79, 80, BoardingLeap.LOW_WAIT_TICKS + 1));
+        assertFalse(BoardingLeap.isLowWaitOver(80, 80, 10_000), "as high as it goes: keep waiting");
+    }
+
+    @Test
+    void ofTwoMobsInOneColumnOnlyTheLaterOneLeaves() {
+        assertFalse(BoardingLeap.shouldLeaveColumn(0, true));
+        assertTrue(BoardingLeap.shouldLeaveColumn(BoardingLeap.TAKEN_LIMIT, true));
+        assertFalse(BoardingLeap.shouldLeaveColumn(BoardingLeap.TAKEN_LIMIT, false), "it was there first");
+        assertTrue(BoardingLeap.shouldLeaveColumn(BoardingLeap.TAKEN_LIMIT_FIRST, false), "the other never left");
+    }
+
+    @Test
     void flatGroundIsNotStairs() {
         assertFalse(BoardingLeap.leadsUp(78, 78));
         assertFalse(BoardingLeap.leadsUp(78, 77));
