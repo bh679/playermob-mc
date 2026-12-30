@@ -106,6 +106,11 @@ public final class TrainConfinement {
         return environment.holeBlockSource(self, carriageBox, rank);
     }
 
+    /** The way out under the side of the train, or {@code null}; see {@link TrainEnvironment#holeSideWay}. */
+    public static TrainEnvironment.SideWay holeSideWay(Entity self, java.util.function.Predicate<BlockPos> mayBreak) {
+        return environment.holeSideWay(self, mayBreak);
+    }
+
     /** Where that block is now, or {@code null} once out of reach; see {@link TrainEnvironment#holeBlockInReach}. */
     public static Vec3 holeBlockInReach(Entity self, AABB carriageBox, BlockPos block) {
         return environment.holeBlockInReach(self, carriageBox, block);

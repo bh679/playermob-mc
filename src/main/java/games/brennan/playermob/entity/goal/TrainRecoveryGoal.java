@@ -2352,13 +2352,14 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
 
         @Override
-        public void breakBlock(AABB carriage) {
-            BlockState took = holeBreaker.tick(carriage);
-            if (took != null) {
+        public Vec3 breakBlock(AABB carriage) {
+            HoleBlockBreaker.Step step = holeBreaker.tick(carriage);
+            if (step.took() != null) {
                 markProgress();
-                trace("HOLE broke {} blocks={}", took.getBlock().getDescriptionId(),
-                        BlockSourcePolicy.bridgeBlockCount(mob.getInventory()));
+                trace("HOLE broke {} blocks={} goingOut={}", step.took().getBlock().getDescriptionId(),
+                        BlockSourcePolicy.bridgeBlockCount(mob.getInventory()), step.goTo() != null);
             }
+            return step.goTo();
         }
 
         @Override

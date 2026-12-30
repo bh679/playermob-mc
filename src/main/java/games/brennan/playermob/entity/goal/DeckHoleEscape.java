@@ -30,8 +30,11 @@ final class DeckHoleEscape {
         /** Backpack slot of a block to place, or negative if there is none. */
         int blockSlot();
 
-        /** One tick of breaking a block to climb out on; {@link #blockSlot} finds it once taken. */
-        void breakBlock(AABB carriage);
+        /**
+         * One tick of breaking a block to climb out on; {@link #blockSlot} finds it once taken. Where the mob is
+         * to go meanwhile if it is getting out under the side of the train instead, or {@code null}.
+         */
+        Vec3 breakBlock(AABB carriage);
 
         boolean place(BlockPos pos, int slot);
 
@@ -171,8 +174,12 @@ final class DeckHoleEscape {
         if (recovery.blockSlot() < 0 && !isWithinHop(mob.getY(), carriage)) {
             takeBlockBack();   // it came down beside the block it had placed
             if (recovery.blockSlot() < 0) {
-                recovery.breakBlock(carriage);
-                shuffle(exit, trainSpeedX, mob.getDeltaMovement().y);
+                Vec3 out = recovery.breakBlock(carriage);
+                if (out == null) {
+                    shuffle(exit, trainSpeedX, mob.getDeltaMovement().y);
+                } else {
+                    shuffle(out.x - mob.getX(), out.z - mob.getZ(), trainSpeedX, mob.getDeltaMovement().y);
+                }
                 return;
             }
         }
@@ -219,8 +226,10 @@ final class DeckHoleEscape {
      * pushes both ways at once; it then goes along the train and across it in turn.
      */
     private void shuffle(HoleExit exit, double trainSpeedX, double vy) {
-        double along = exit.placeX() - mob.getX();
-        double across = rowZ - mob.getZ();
+        shuffle(exit.placeX() - mob.getX(), rowZ - mob.getZ(), trainSpeedX, vy);
+    }
+
+    private void shuffle(double along, double across, double trainSpeedX, double vy) {
         heldUpTicks = isHeldUp(along, across, lastAlong, lastAcross) ? heldUpTicks + 1 : 0;
         lastAlong = along;
         lastAcross = across;

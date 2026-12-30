@@ -37,6 +37,7 @@ import games.brennan.playermob.PlayerMobConfig;
 import games.brennan.playermob.compat.BridgeBlockFinder;
 import games.brennan.playermob.compat.DeckHole;
 import games.brennan.playermob.compat.DeckHoleFinder;
+import games.brennan.playermob.compat.HoleSideWay;
 import games.brennan.playermob.compat.PositionMemo;
 import games.brennan.playermob.compat.TrainEnvironment;
 import games.brennan.playermob.entity.goal.BoardingLeap;
@@ -522,6 +523,32 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         }
         Vector3d middle = c.ship().shipToWorld(new Vector3d(block.getX() + 0.5, block.getY() + 0.5, block.getZ() + 0.5));
         return new Vec3(middle.x, middle.y, middle.z);
+    }
+
+    @Override
+    public TrainEnvironment.SideWay holeSideWay(Entity self, java.util.function.Predicate<BlockPos> mayBreak) {
+        if (!(self.level() instanceof ServerLevel level)) {
+            return null;
+        }
+        Trains.Carriage c = nearestCarriageHandle(level, self.getX(), self.getY(), self.getZ());
+        AABBdc bb = c == null ? null : c.ship().worldAABB();
+        if (bb == null) {
+            return null;
+        }
+        ManagedShip ship = c.ship();
+        DeckHoleFinder.Deck deck = deckOf(ship, bb);
+        Vec3 at = inShip(ship, self.position());
+        BlockPos feet = new BlockPos(Mth.floor(at.x), deck.floorY(), Mth.floor(at.z));
+        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
+        HoleSideWay.Way way = HoleSideWay.find(
+                (x, y, z) -> !level.getBlockState(cell.set(x, y, z)).getCollisionShape(level, cell).isEmpty(),
+                deck, feet, pos -> level.getBlockState(pos).getDestroySpeed(level, pos) >= 0 && mayBreak.test(pos),
+                pos -> !isClearOfMobs(self, level, ship, pos));
+        if (way == null) {
+            return null;
+        }
+        Vector3d to = ship.shipToWorld(new Vector3d(feet.getX() + 0.5, deck.floorY(), way.toZ() + 0.5));
+        return new TrainEnvironment.SideWay(way.next(), new Vec3(to.x, to.y, to.z));
     }
 
     private static Vec3 inShip(ManagedShip ship, Vec3 world) {

@@ -22,7 +22,8 @@ import java.util.Map;
  * order is {@link BridgeBlockPriority#rankBeside}; of equally wanted blocks it takes the nearest.
  *
  * <p>Never taken: anything on the strip the train runs along, blocks with something inside, what somebody is
- * standing on, and the ground around another mob that is building its own way up.</p>
+ * standing on, the ground around another mob that is building its own way up, and the mob's own way to the
+ * train.</p>
  */
 final class RecoveryBlockFinder {
 
@@ -72,7 +73,7 @@ final class RecoveryBlockFinder {
             }
             int rank = ranks.computeIfAbsent(state, s -> rank(mob, level, s, pos.immutable()));
             if (rank == BridgeBlockPriority.NOT_WANTED || rank > bestRank || (rank == bestRank && distance >= bestDistance)
-                    || mob.isBlockExplored(pos, now) || footings.stream().anyMatch(f -> f.covers(pos))
+                    || mob.isBlockExplored(pos, now) || isOnTheWay(pos, feet, train) || footings.stream().anyMatch(f -> f.covers(pos))
                     || !hasOpenSide(level, pos) || !PlayerMobContainerHooks.mayBreak(mob, level, pos)) {
                 continue;
             }
@@ -101,9 +102,18 @@ final class RecoveryBlockFinder {
         return pos.getZ() >= Mth.floor(train.minZ + 0.5) && pos.getZ() < Mth.floor(train.maxZ + 0.5);
     }
 
+    /** Ground the mob has yet to cross to get to the train: dug up, it would be in its own way. Pure. */
+    static boolean isOnTheWay(BlockPos pos, BlockPos feet, AABB train) {
+        if (pos.getY() >= feet.getY() || Math.abs(pos.getX() - feet.getX()) > BUILDER_ROOM) {
+            return false;
+        }
+        double z = pos.getZ() + 0.5;
+        return feet.getZ() + 0.5 < train.minZ ? z > feet.getZ() && z < train.minZ : z < feet.getZ() + 1.0 && z > train.maxZ;
+    }
+
     private static List<Footing> footings(PlayerMobEntity mob, ServerLevel level) {
         List<Footing> out = new ArrayList<>();
-        out.add(new Footing(mob.blockPosition(), 0));
+        out.add(new Footing(mob.blockPosition(), BUILDER_ROOM));
         for (LivingEntity other : level.getEntitiesOfClass(LivingEntity.class, mob.getBoundingBox().inflate(RADIUS + 1.0),
                 e -> e != mob && e.isAlive())) {
             boolean builder = other instanceof PlayerMobEntity p && p.isRecovering();

@@ -264,6 +264,23 @@ public interface TrainEnvironment {
     /** The middle of {@code block} in the world, or {@code null} if {@code self} can't reach it from the hole. */
     default Vec3 holeBlockInReach(Entity self, AABB carriageBox, BlockPos block) { return null; }
 
+    /**
+     * The way out under the side of the train for {@code self}, down in a hole in the floor with no block to
+     * climb on: {@code next} is the floor block to clear next, in the carriage's block frame, or {@code null}
+     * once the way is open.
+     *
+     * @param to the point in the world to make for: the middle of the next cell, or beyond the train's side
+     */
+    record SideWay(BlockPos next, Vec3 to) {}
+
+    /**
+     * The way out sideways from a hole, on the side with less to clear, or {@code null} if there is none.
+     * Always {@code null} without a train mod.
+     *
+     * @param mayBreak which blocks this mob may break
+     */
+    default SideWay holeSideWay(Entity self, java.util.function.Predicate<BlockPos> mayBreak) { return null; }
+
     /** See {@link #bridgeBlockSource}. */
     @FunctionalInterface
     interface BlockRank {

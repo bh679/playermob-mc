@@ -3,6 +3,7 @@ package games.brennan.playermob.entity.goal;
 import games.brennan.playermob.compat.GameRuleCompat;
 import games.brennan.playermob.compat.PlayerMobContainerHooks;
 import games.brennan.playermob.compat.TrainConfinement;
+import games.brennan.playermob.compat.TrainEnvironment;
 import games.brennan.playermob.entity.MiningMath;
 import games.brennan.playermob.entity.PlayerMobEntity;
 import net.minecraft.core.BlockPos;
@@ -13,8 +14,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Breaks one block of the carriage for a mob that is down in a hole in its floor with nothing to climb out on.
- * {@link DeckHoleEscape} keeps the mob in step with the train meanwhile, so the block stays in reach.
+ * Gets a mob that is down in a hole in a carriage's floor, with nothing to climb out on, a block of the carriage.
+ * With none in reach that it can use (stone, without a pickaxe) it clears the floor to the side of the train
+ * instead, and drops off there. {@link DeckHoleEscape} keeps it in step with the train meanwhile.
  */
 final class HoleBlockBreaker {
 
@@ -27,12 +29,29 @@ final class HoleBlockBreaker {
     private int breakTicks;
     private int breakTotal;
     private int nextLookTick;
+    /** Making for the side of the train, for want of a block it can use. */
+    private boolean goingOut;
 
     HoleBlockBreaker(PlayerMobEntity mob) {
         this.mob = mob;
     }
 
+    /**
+     * What a tick came to.
+     *
+     * @param took  the block it has just broken, or {@code null}
+     * @param goTo  where in the world to go, or {@code null} to stay with the hole
+     */
+    record Step(BlockState took, Vec3 goTo) {
+        static final Step NONE = new Step(null, null);
+    }
+
     void reset() {
+        drop();
+        goingOut = false;
+    }
+
+    private void drop() {
         if (block != null) {
             mob.level().destroyBlockProgress(mob.getId(), block, -1);
         }
@@ -41,23 +60,49 @@ final class HoleBlockBreaker {
         breakTotal = 0;
     }
 
-    /** One tick of looking for a block or breaking it. The block it has just taken, or {@code null}. */
-    BlockState tick(AABB carriage) {
+    /** One tick of looking for a block, breaking it, or getting out from under the train. */
+    Step tick(AABB carriage) {
         if (!(mob.level() instanceof ServerLevel level) || !GameRuleCompat.mobGriefing(level)) {
-            return null;
+            return Step.NONE;
         }
-        Vec3 middle = block == null ? null : TrainConfinement.holeBlockInReach(mob, carriage, block);
-        if (middle == null) {
-            reset();
-            if (mob.tickCount >= nextLookTick) {
-                nextLookTick = mob.tickCount + LOOK_INTERVAL_TICKS;
-                block = TrainConfinement.holeBlockSource(mob, carriage, (state, pos) ->
-                        PlayerMobContainerHooks.mayBreak(mob, level, pos)
-                                ? BridgeBlockPriority.rank(BridgeBlocks.drops(mob, level, state, pos, mob.bestToolFor(state)), mob.getInventory())
-                                : BridgeBlockPriority.NOT_WANTED);
+        if (block == null && mob.tickCount >= nextLookTick) {
+            nextLookTick = mob.tickCount + LOOK_INTERVAL_TICKS;
+            block = findUsable(level, carriage);
+            goingOut = block == null;
+        }
+        Vec3 goTo = null;
+        if (goingOut) {
+            TrainEnvironment.SideWay way = TrainConfinement.holeSideWay(mob, pos -> PlayerMobContainerHooks.mayBreak(mob, level, pos));
+            if (way == null) {
+                drop();
+                return Step.NONE;
             }
-            return null;
+            goTo = way.to();
+            if (way.next() == null || !way.next().equals(block)) {
+                drop();
+                block = way.next();
+            }
         }
+        if (block == null) {
+            return new Step(null, goTo);
+        }
+        Vec3 middle = TrainConfinement.holeBlockInReach(mob, carriage, block);
+        if (middle == null) {
+            drop();
+            return new Step(null, goTo);
+        }
+        return new Step(tickBreaking(level, middle), goTo);
+    }
+
+    private BlockPos findUsable(ServerLevel level, AABB carriage) {
+        return TrainConfinement.holeBlockSource(mob, carriage, (state, pos) ->
+                PlayerMobContainerHooks.mayBreak(mob, level, pos)
+                        ? BridgeBlockPriority.rank(BridgeBlocks.drops(mob, level, state, pos, mob.bestToolFor(state)), mob.getInventory())
+                        : BridgeBlockPriority.NOT_WANTED);
+    }
+
+    /** One tick of breaking {@link #block}. The block once it is broken, or {@code null}. */
+    private BlockState tickBreaking(ServerLevel level, Vec3 middle) {
         mob.getLookControl().setLookAt(middle.x, middle.y, middle.z);
         BlockState state = level.getBlockState(block);
         if (breakTotal == 0) {
@@ -73,7 +118,7 @@ final class HoleBlockBreaker {
             return null;
         }
         boolean taken = BridgeBlocks.take(mob, level, block);
-        reset();
+        drop();
         return taken ? state : null;
     }
 }
