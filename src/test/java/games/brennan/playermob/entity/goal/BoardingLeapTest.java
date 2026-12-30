@@ -26,6 +26,37 @@ class BoardingLeapTest {
     }
 
     @Test
+    void aMobBelowItsTowersHeightOnlyWaitsAWhile() {
+        assertFalse(BoardingLeap.isLowWaitOver(79, 80, BoardingLeap.LOW_WAIT_TICKS), "an opening may still come");
+        assertTrue(BoardingLeap.isLowWaitOver(79, 80, BoardingLeap.LOW_WAIT_TICKS + 1));
+        assertFalse(BoardingLeap.isLowWaitOver(80, 80, 10_000), "as high as it goes: keep waiting");
+    }
+
+    @Test
+    void ofTwoMobsInOneColumnOnlyTheLaterOneLeaves() {
+        assertFalse(BoardingLeap.shouldLeaveColumn(0, true));
+        assertTrue(BoardingLeap.shouldLeaveColumn(BoardingLeap.FAILED_HOPS, true));
+        assertFalse(BoardingLeap.shouldLeaveColumn(BoardingLeap.FAILED_HOPS, false), "it was there first");
+        assertTrue(BoardingLeap.shouldLeaveColumn(BoardingLeap.FAILED_HOPS_FIRST, false), "the other never left");
+    }
+
+    @Test
+    void onlyFlatSoftThingsAreBrokenUnderfoot() {
+        assertTrue(BoardingLeap.isLitter(0.0625, 0.1F), "carpet");
+        assertTrue(BoardingLeap.isLitter(0.0, 0.0F), "mushroom");
+        assertFalse(BoardingLeap.isLitter(0.5, 0.5F), "a slab is footing");
+        assertFalse(BoardingLeap.isLitter(0.0, 4.0F), "cobweb");
+        assertFalse(BoardingLeap.isLitter(0.0, -1.0F), "unbreakable");
+    }
+
+    @Test
+    void aBuilderIsClearOfTheColumnBehindIt() {
+        double halfWidth = 0.3;
+        assertTrue(BoardingLeap.PILLAR_INSET - halfWidth > 0.01, "clear of what overhangs the next column");
+        assertTrue(1.0 - BoardingLeap.PILLAR_INSET - halfWidth > 0.25, "and still well back from the train");
+    }
+
+    @Test
     void flatGroundIsNotStairs() {
         assertFalse(BoardingLeap.leadsUp(78, 78));
         assertFalse(BoardingLeap.leadsUp(78, 77));
