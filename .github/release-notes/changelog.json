@@ -1971,6 +1971,21 @@
       "released": true,
       "released_in": "v0.163.0",
       "released_at": "2026-12-30T08:54:53Z"
+    },
+    {
+      "id": "no-vehicle-scoop",
+      "version": "0.164.0",
+      "type": "fix",
+      "title": "Boats and minecarts no longer pick player mobs up",
+      "summary": "A boat or minecart that bumps into a player mob leaves it standing where it is, the same as it does for a player. Other mobs are still picked up as normal.",
+      "highlights": [
+        "A player mob already sitting in a boat or minecart stays in its seat."
+      ],
+      "pr": 323,
+      "date": "2026-12-30",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
