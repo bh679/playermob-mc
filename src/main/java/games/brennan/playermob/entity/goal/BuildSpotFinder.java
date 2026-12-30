@@ -54,8 +54,11 @@ final class BuildSpotFinder {
                 spot.getX() + 1.0, Math.max(spot.getY(), topY) + BODY_HEIGHT, spot.getZ() + 1.0);
     }
 
-    /** The nearest cell on the mob's side of {@code carriage} it can walk to and build up from, or {@code null}. */
-    static BlockPos find(PlayerMobEntity mob, AABB carriage, int topY) {
+    /**
+     * The nearest cell on the mob's side of {@code carriage} it can walk to and build up from, or {@code null}.
+     * With {@code elsewhere}, never the column it is in already.
+     */
+    static BlockPos find(PlayerMobEntity mob, AABB carriage, int topY, boolean elsewhere) {
         if (!(mob.level() instanceof ServerLevel level)) return null;
         int side = mob.getZ() < (carriage.minZ + carriage.maxZ) / 2.0 ? -1 : 1;
         int first = ClimbRouteFinder.firstColumn(carriage, side);
@@ -63,7 +66,9 @@ final class BuildSpotFinder {
         List<BlockPos> spots = new ArrayList<>();
         for (int out = 0; out < BUILD_COLUMNS; out++) {
             for (int dx = -SCAN_X; dx <= SCAN_X; dx++) {
-                BlockPos spot = groundAt(level, new BlockPos(feet.getX() + dx, feet.getY(), first + side * out));
+                BlockPos around = new BlockPos(feet.getX() + dx, feet.getY(), first + side * out);
+                if (elsewhere && around.equals(feet)) continue;
+                BlockPos spot = groundAt(level, around);
                 if (spot != null && !isBlocked(level, spot, topY) && !isTaken(level, mob, spot, topY)) spots.add(spot);
             }
         }

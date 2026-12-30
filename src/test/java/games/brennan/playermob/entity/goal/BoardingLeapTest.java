@@ -35,9 +35,9 @@ class BoardingLeapTest {
     @Test
     void ofTwoMobsInOneColumnOnlyTheLaterOneLeaves() {
         assertFalse(BoardingLeap.shouldLeaveColumn(0, true));
-        assertTrue(BoardingLeap.shouldLeaveColumn(BoardingLeap.TAKEN_LIMIT, true));
-        assertFalse(BoardingLeap.shouldLeaveColumn(BoardingLeap.TAKEN_LIMIT, false), "it was there first");
-        assertTrue(BoardingLeap.shouldLeaveColumn(BoardingLeap.TAKEN_LIMIT_FIRST, false), "the other never left");
+        assertTrue(BoardingLeap.shouldLeaveColumn(BoardingLeap.FAILED_HOPS, true));
+        assertFalse(BoardingLeap.shouldLeaveColumn(BoardingLeap.FAILED_HOPS, false), "it was there first");
+        assertTrue(BoardingLeap.shouldLeaveColumn(BoardingLeap.FAILED_HOPS_FIRST, false), "the other never left");
     }
 
     @Test

@@ -34,10 +34,10 @@ public final class BoardingLeap {
 
     /** How long a mob level with the deck, but short of its tower's full height, waits before building the rest. */
     static final int LOW_WAIT_TICKS = 40;
-    /** Tries at placing a block where somebody stands (about three to a jump) before building elsewhere. */
-    static final int TAKEN_LIMIT = 10;
+    /** Jumps in a row without placing a block before building elsewhere. */
+    static final int FAILED_HOPS = 4;
     /** The same for the mob that was there first, so that two in each other's way don't both leave. */
-    static final int TAKEN_LIMIT_FIRST = 30;
+    static final int FAILED_HOPS_FIRST = 10;
 
     /**
      * How far from the back edge of its column a mob stands to build. More than half its width: at exactly
@@ -85,9 +85,9 @@ public final class BoardingLeap {
         return feetY < capY && waitedTicks > LOW_WAIT_TICKS;
     }
 
-    /** True once a mob should give up on its column: somebody was in the way of its block {@code taken} times. */
-    static boolean shouldLeaveColumn(int taken, boolean otherWasFirst) {
-        return taken >= (otherWasFirst ? TAKEN_LIMIT : TAKEN_LIMIT_FIRST);
+    /** True once a mob should give up on its column, after {@code failedHops} jumps that placed no block. */
+    static boolean shouldLeaveColumn(int failedHops, boolean otherWasFirst) {
+        return failedHops >= (otherWasFirst ? FAILED_HOPS : FAILED_HOPS_FIRST);
     }
 
     /** True for something flat and soft in the feet's own cell, to break so that a tower can start there. */

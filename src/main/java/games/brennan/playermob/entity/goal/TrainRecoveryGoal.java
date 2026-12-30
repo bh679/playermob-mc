@@ -447,7 +447,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private Vec3 stepInTarget;                     // middle of the deck, being walked to after a landing; null = not
     private int stepInTicks = 0;                   // ticks spent walking there
     private boolean buildHigher = false;           // waited level with the deck in vain: go up over the railings
-    private int cellTakenCount = 0;                // times in a row somebody stood where the next block goes
+    private int failedHops = 0;                    // jumps in a row that ended without a block under the mob
     private int towerPlacements = 0;               // blocks placed while TOWERING (excludes the step off the bed)
     private int bridgeStallTicks = 0;              // ticks in BRIDGE with no placement and no height gained
     private double lastBridgeY = -1.0e9;           // mob y at the last BRIDGE progress check
@@ -655,7 +655,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         climbingBank = false;
         hopTarget = null;
         towerPlacements = 0;
-        cellTakenCount = 0;
+        failedHops = 0;
         buildHigher = false;
         buildSpot = null;
         nextBuildSpotTick = 0;
@@ -1971,7 +1971,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private boolean moveToOpenColumn(AABB box) {
         if (!(mob.level() instanceof ServerLevel level)) return false;
         BlockPos feet = mob.blockPosition();
-        if (buildSpot == null && !leaveTakenColumn(feet, box)) {
+        if (buildSpot == null && !leaveUselessColumn(feet, box)) {
             if (towerPlacements > 0 || mob.tickCount < nextBuildSpotTick || !atBuildUpColumn(box)
                     || BoardingLeap.isLevelWithDeck(feet.getY(), box)
                     || !BuildSpotFinder.isBlocked(level, feet, towerCapY(box))) {
@@ -1979,7 +1979,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             }
             if (!mob.onGround()) return mob.onClimbable();   // let go, and slide down the ladder
             nextBuildSpotTick = mob.tickCount + CLIMB_RESCAN_TICKS;
-            buildSpot = BuildSpotFinder.find(mob, box, towerCapY(box));
+            buildSpot = BuildSpotFinder.find(mob, box, towerCapY(box), false);
             buildSpotTicks = 0;
             trace("bridge blocked overhead at {} → build at {}", feet, buildSpot);
             if (buildSpot == null) return false;
@@ -1996,18 +1996,19 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     }
 
     /**
-     * If somebody keeps standing where the next block goes, pick another spot to build on. Mobs that fell
-     * off together end up in one column, and neither could place a block. True once a spot is picked.
+     * If jump after jump ends without a block placed, pick another spot to build on. Mobs that fell off
+     * together end up in one column, each standing where the other's block goes; or something overhead cuts
+     * the jumps short. True once a spot is picked.
      */
-    private boolean leaveTakenColumn(BlockPos feet, AABB box) {
-        if (!BoardingLeap.shouldLeaveColumn(cellTakenCount, hasLowerIdBeside()) || !mob.onGround()) {
+    private boolean leaveUselessColumn(BlockPos feet, AABB box) {
+        if (!BoardingLeap.shouldLeaveColumn(failedHops, hasLowerIdBeside()) || !mob.onGround()) {
             return false;
         }
-        cellTakenCount = 0;
-        buildSpot = BuildSpotFinder.find(mob, box, towerCapY(box));
+        failedHops = 0;
+        buildSpot = BuildSpotFinder.find(mob, box, towerCapY(box), true);
         buildSpotTicks = 0;
         pillarColumn = null;
-        trace("bridge column taken at {} → build at {}", feet, buildSpot);
+        trace("bridge no use building at {} → build at {}", feet, buildSpot);
         return buildSpot != null;
     }
 
@@ -2276,6 +2277,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
             if (!mob.placementAim().aimAtCell(ordinaryJump ? feet : feet.above())) {
                 return;
             }
+            if (pillarColumn != null) failedHops++;    // still set: the last jump placed nothing
             if (ordinaryJump) {
                 pillarColumn = feet;                   // the space we're about to vacate
                 mob.getJumpControl().jump();
@@ -2612,11 +2614,11 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         if (BlockSourcePolicy.isProtectedTrackBlock(existing)) { trace("place REJECT protected-track @{} existing={}", pos, existing.getBlock()); return false; }
         AABB cell = new AABB(pos);
         if (overlapsCarriage(pos)) { trace("place REJECT intersects-carriage @{} carriage={}", pos, target.worldBox()); return false; }   // never the carriage box
-        if (!level.getEntities(mob, cell, e -> e.blocksBuilding).isEmpty()) { cellTakenCount++; trace("place REJECT cell-occupied @{}", pos); return false; }                 // don't suffocate anything; a dropped item is no obstacle
+        if (!level.getEntities(mob, cell, e -> e.blocksBuilding).isEmpty()) { trace("place REJECT cell-occupied @{}", pos); return false; }                 // don't suffocate anything; a dropped item is no obstacle
 
         BlockState state = blockItem.getBlock().defaultBlockState();
         level.setBlock(pos, state, Block.UPDATE_ALL);
-        cellTakenCount = 0;
+        failedHops = 0;
         stack.shrink(1);
         if (stack.isEmpty()) {
             mob.getInventory().setItem(slot, ItemStack.EMPTY);
