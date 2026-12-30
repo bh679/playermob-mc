@@ -28,7 +28,11 @@ import java.util.Map;
 final class RecoveryBlockFinder {
 
     /** How far from its feet a mob looks. */
-    private static final int RADIUS = 8;
+    static final int NEAR = 8;
+    /** How far it looks if there is nothing near: on bare rock, trees and gravel are few and far between. */
+    static final int FAR = 20;
+    /** How far down it looks. */
+    private static final int DEPTH = 8;
     /** The highest block it gets at from the ground, in blocks above its feet. */
     private static final int HIGHEST = 4;
     /** How far a mob reaches from its eyes. */
@@ -49,20 +53,21 @@ final class RecoveryBlockFinder {
     /**
      * @param train  the carriage being climbed back to
      * @param lowest don't take blocks below this height: digging ever deeper, the mob would lose the train
+     * @param radius  how far away to look, {@link #NEAR} or {@link #FAR}
      * @param inReach only blocks the mob reaches from where it stands
      */
-    static BlockPos find(PlayerMobEntity mob, AABB train, int lowest, boolean inReach) {
+    static BlockPos find(PlayerMobEntity mob, AABB train, int lowest, int radius, boolean inReach) {
         if (!(mob.level() instanceof ServerLevel level)) {
             return null;
         }
         BlockPos feet = mob.blockPosition();
         long now = mob.tickCount;
-        List<Footing> footings = footings(mob, level);
+        List<Footing> footings = footings(mob, level, radius);
         Map<BlockState, Integer> ranks = new HashMap<>();
         BlockPos best = null;
         int bestRank = Integer.MAX_VALUE;
         double bestDistance = Double.MAX_VALUE;
-        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-RADIUS, -RADIUS, -RADIUS), feet.offset(RADIUS, HIGHEST, RADIUS))) {
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-radius, -DEPTH, -radius), feet.offset(radius, HIGHEST, radius))) {
             double distance = feet.distSqr(pos);
             if (pos.getY() < lowest || (inReach && !isInReach(mob, pos)) || isOnTrackStrip(pos, train)) {
                 continue;
@@ -111,10 +116,10 @@ final class RecoveryBlockFinder {
         return feet.getZ() + 0.5 < train.minZ ? z > feet.getZ() && z < train.minZ : z < feet.getZ() + 1.0 && z > train.maxZ;
     }
 
-    private static List<Footing> footings(PlayerMobEntity mob, ServerLevel level) {
+    private static List<Footing> footings(PlayerMobEntity mob, ServerLevel level, int radius) {
         List<Footing> out = new ArrayList<>();
         out.add(new Footing(mob.blockPosition(), BUILDER_ROOM));
-        for (LivingEntity other : level.getEntitiesOfClass(LivingEntity.class, mob.getBoundingBox().inflate(RADIUS + 1.0),
+        for (LivingEntity other : level.getEntitiesOfClass(LivingEntity.class, mob.getBoundingBox().inflate(radius + 1.0),
                 e -> e != mob && e.isAlive())) {
             boolean builder = other instanceof PlayerMobEntity p && p.isRecovering();
             out.add(new Footing(other.blockPosition(), builder ? BUILDER_ROOM : 0));

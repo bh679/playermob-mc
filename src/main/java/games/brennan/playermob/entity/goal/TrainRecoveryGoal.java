@@ -212,6 +212,13 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private static final int GATHER_PATH_TIMEOUT = 80;       // 4s to reach a gather block
     /** With nowhere left to walk after this long, the block is out of reach. */
     private static final int GATHER_NO_PATH_TICKS = 20;
+    /** Ticks to reach a block that was only found by looking farther. */
+    private static final int GATHER_FAR_PATH_TIMEOUT = 200;
+    /** Having come less far than this since its last look, a searching mob is up against something. */
+    private static final double SEARCH_BLOCKED = 1.0;
+    /** How far out from the track it tries each time to get round that, and how often before starting over. */
+    private static final int SEARCH_SIDESTEP = 4;
+    private static final int SEARCH_SIDESTEPS = 3;
     /** "Reach for the tool" pause after an auto tool-swap: 0.1–1.0s. */
     private static final int TOOL_SWAP_MIN_TICKS = 2;
     private static final int TOOL_SWAP_MAX_TICKS = 20;
@@ -422,6 +429,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private int approachStuckTicks = 0;
     private int missTicks = 0;                     // consecutive ticks the carriage was out of range
     private boolean wasOnTracks = false;           // last tick's onTracks(); resets approach trackers on transition
+    private Vec3 lastSearchFrom = null;            // where the mob last looked round from, finding nothing
+    private int searchSidesteps = 0;               // how often in a row it was in the same place then
     private int nextSearchTick = 0;                // earliest next look for a block to break
     private boolean gatheringFromTrack = false;    // the gather target is in reach from the bed: stay on it meanwhile
     private Block gatherBlock;                     // what the gather target was when it was picked
@@ -633,6 +642,8 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         missTicks = 0;
         wasOnTracks = false;
         nextSearchTick = 0;
+        lastSearchFrom = null;
+        searchSidesteps = 0;
         gatheringFromTrack = false;
         wedgedOnBedTicks = 0;
         waitingTicks = 0;
@@ -2642,6 +2653,9 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         if (gatherTargetPos == null) {
             if (mob.tickCount < nextSearchTick) return;
             BlockPos next = findGatherTarget(false);
+            if (next == null && BlockSourcePolicy.bridgeBlockCount(mob.getInventory()) == 0) {
+                next = findGatherTarget(RecoveryBlockFinder.FAR, false);
+            }
             if (next != null) {
                 startGather(next);
                 mob.getNavigation().moveTo(next.getX() + 0.5, next.getY(), next.getZ() + 0.5, moveSpeed);
@@ -2665,7 +2679,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
         if (!RecoveryBlockFinder.isInReach(mob, gatherTargetPos)) {
             boolean noWay = phaseTicks > GATHER_NO_PATH_TICKS && mob.getNavigation().isDone() && mob.onGround();
-            if (noWay || phaseTicks > GATHER_PATH_TIMEOUT) {   // can't reach it → abandon this block
+            if (noWay || phaseTicks > gatherPathTimeout()) {   // can't reach it → abandon this block
                 mob.markBlockExplored(gatherTargetPos);
                 gatherTargetPos = null;
                 phaseTicks = 0;
@@ -2728,9 +2742,19 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         nextSearchTick = mob.tickCount + SEARCH_INTERVAL_TICKS;
         if (takeWayUp()) return;
         AABB box = target.worldBox();
+        boolean blocked = lastSearchFrom != null && mob.position().distanceTo(lastSearchFrom) < SEARCH_BLOCKED;
+        searchSidesteps = blocked ? searchSidesteps % SEARCH_SIDESTEPS + 1 : 0;
+        lastSearchFrom = mob.position();
+        int outward = mob.getZ() < box.getCenter().z ? -1 : 1;
         double x = mob.getX() + trainDir() * SEARCH_STEP;
-        trace("SEARCH beside the train from {}", mob.blockPosition());
-        mob.getNavigation().moveTo(x, groundSurfaceY(x, box.minY, mob.getZ()), mob.getZ(), moveSpeed);
+        double z = mob.getZ() + outward * searchSidesteps * SEARCH_SIDESTEP;
+        trace("SEARCH beside the train from {} sidesteps={}", mob.blockPosition(), searchSidesteps);
+        mob.getNavigation().moveTo(x, groundSurfaceY(x, box.minY, z), z, moveSpeed);
+    }
+
+    private int gatherPathTimeout() {
+        boolean far = gatherTargetPos.distManhattan(mob.blockPosition()) > RecoveryBlockFinder.NEAR;
+        return far ? GATHER_FAR_PATH_TIMEOUT : GATHER_PATH_TIMEOUT;
     }
 
     /** Break the gather block into the backpack and play the break FX (mobGriefing re-checked). */
@@ -2782,11 +2806,16 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
 
     /**
      * The next block to break for building with, or {@code null}. Never far below the deck: chasing blocks
-     * downward, the mob would lose the moving train.
+     * downward, the mob would lose the moving train. Down there already, it takes what is level with it.
      */
     private BlockPos findGatherTarget(boolean inReach) {
+        return findGatherTarget(RecoveryBlockFinder.NEAR, inReach);
+    }
+
+    private BlockPos findGatherTarget(int radius, boolean inReach) {
         AABB box = target.worldBox();
-        return RecoveryBlockFinder.find(mob, box, Mth.floor(box.minY) - MAX_GATHER_BELOW_DECK, inReach);
+        int lowest = Math.min(Mth.floor(box.minY) - MAX_GATHER_BELOW_DECK, mob.blockPosition().getY());
+        return RecoveryBlockFinder.find(mob, box, lowest, radius, inReach);
     }
 
     // ---- CRAFT (logs → planks) -------------------------------------------
