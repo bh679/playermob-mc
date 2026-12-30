@@ -99,6 +99,7 @@ public final class FriendlyGreetGoal extends Goal implements DescribableGoal {
             return false;
         }
         if (mob.getTarget() != null) return false;
+        if (mob.fearedCreakingNear()) return false;   // no turning away from a Creaking it fears
         LivingEntity candidate = mob.nearestWhereReaction(Reaction.GREET, range);
         if (candidate == null) return false;
         if (fallenOff.mustReboard()) return false; // just fell off the train: get back aboard first
