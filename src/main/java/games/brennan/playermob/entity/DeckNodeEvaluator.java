@@ -27,7 +27,7 @@ final class DeckNodeEvaluator extends WalkNodeEvaluator {
 
     @Override
     public int getNeighbors(Node[] out, Node from) {
-        int found = super.getNeighbors(out, from);
+        int found = HurtfulGround.withoutSolidHazards(mob, out, super.getNeighbors(out, from));
         if (band == null) {
             return found;
         }
