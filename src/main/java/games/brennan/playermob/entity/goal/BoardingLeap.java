@@ -39,6 +39,17 @@ public final class BoardingLeap {
     /** The same for the mob that was there first, so that two in each other's way don't both leave. */
     static final int TAKEN_LIMIT_FIRST = 30;
 
+    /**
+     * How far from the back edge of its column a mob stands to build. More than half its width: at exactly
+     * half, a sliver of it stayed under whatever overhangs the next column, and stopped every jump.
+     */
+    static final double PILLAR_INSET = 0.35;
+
+    /** Tallest thing (blocks) a mob stands in rather than on: a carpet. */
+    private static final double LITTER_HEIGHT = 0.0625;
+    /** Hardest thing (vanilla destroy speed) broken in passing. */
+    private static final float LITTER_HARDNESS = 0.5F;
+
     /** Walking speed (blocks a tick) from the landing spot to the middle of the deck. */
     static final double STEP_IN_SPEED = 0.15;
     /** Near enough to the middle (blocks): the narrowest deck, three wide, still has floor all round. */
@@ -77,6 +88,11 @@ public final class BoardingLeap {
     /** True once a mob should give up on its column: somebody was in the way of its block {@code taken} times. */
     static boolean shouldLeaveColumn(int taken, boolean otherWasFirst) {
         return taken >= (otherWasFirst ? TAKEN_LIMIT : TAKEN_LIMIT_FIRST);
+    }
+
+    /** True for something flat and soft in the feet's own cell, to break so that a tower can start there. */
+    static boolean isLitter(double height, float destroySpeed) {
+        return height <= LITTER_HEIGHT && destroySpeed >= 0.0F && destroySpeed <= LITTER_HARDNESS;
     }
 
     /** True once a mob walking in from its landing should stop: it is at the middle, or out of time. */

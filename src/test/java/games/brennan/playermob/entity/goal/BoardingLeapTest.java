@@ -41,6 +41,22 @@ class BoardingLeapTest {
     }
 
     @Test
+    void onlyFlatSoftThingsAreBrokenUnderfoot() {
+        assertTrue(BoardingLeap.isLitter(0.0625, 0.1F), "carpet");
+        assertTrue(BoardingLeap.isLitter(0.0, 0.0F), "mushroom");
+        assertFalse(BoardingLeap.isLitter(0.5, 0.5F), "a slab is footing");
+        assertFalse(BoardingLeap.isLitter(0.0, 4.0F), "cobweb");
+        assertFalse(BoardingLeap.isLitter(0.0, -1.0F), "unbreakable");
+    }
+
+    @Test
+    void aBuilderIsClearOfTheColumnBehindIt() {
+        double halfWidth = 0.3;
+        assertTrue(BoardingLeap.PILLAR_INSET - halfWidth > 0.01, "clear of what overhangs the next column");
+        assertTrue(1.0 - BoardingLeap.PILLAR_INSET - halfWidth > 0.25, "and still well back from the train");
+    }
+
+    @Test
     void flatGroundIsNotStairs() {
         assertFalse(BoardingLeap.leadsUp(78, 78));
         assertFalse(BoardingLeap.leadsUp(78, 77));

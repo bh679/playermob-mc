@@ -209,7 +209,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
      * centred at this inset sits entirely in the half of the block away from the track, clear of
      * the passing carriage that would otherwise body-check it off its own pillar.
      */
-    private static final double PILLAR_BACK_INSET = 0.3;
+    private static final double PILLAR_BACK_INSET = BoardingLeap.PILLAR_INSET;
     /**
      * Lay the step-off as a short STRIP of this many blocks along the direction of travel, all in
      * one go, rather than a single block. A 1-wide target is easy to miss: the train carries the
@@ -481,7 +481,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
     private int toolReadyTick = 0;     // tick the post-tool-swap pause ends
     private boolean diggingBank = false;   // the gather target is in the way to the train, not wanted as a block
     private boolean climbingBank = false;  // building up on the spot to get over a bank it can't dig
-    private Vec3 hopTarget;                // where it is hopping to, up a step or a bank; null if it isn't
+    private Vec3 hopTarget;                // where it is hopping to, up a step or a bank or over to the next column; null if it isn't
 
     private final DeckHoleEscape holeEscape;
 
@@ -2052,7 +2052,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // Aim above a single block left in the way, or the mob walks into it instead of hopping up.
         boolean hop = isInTheWay(floor.above());
         Vec3 next = new Vec3(floor.getX() + 0.5, floor.getY() + (hop ? 2.0 : 1.0), floor.getZ() + 0.5);
-        hopTarget = hop ? next : null;
+        hopTarget = next;   // whatever makes it hop, it goes on from there and not back to its own column
         mob.getMoveControl().setWantedPosition(next.x, next.y, next.z, moveSpeed);
     }
 
@@ -2253,7 +2253,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         Vec3 dm = mob.getDeltaMovement();
         double holdZ = pillarHoldZ(box);
         double vz = Mth.clamp((holdZ - mob.getZ()) * 0.3, -0.08, 0.08);
-        // Centred along the line, and inset by half its width across it: any part of the mob under the
+        // Centred along the line, and inset by a little over half its width across it: any part of the mob under the
         // next column would hit its head on whatever is there, such as another mob's tower.
         double vx = driftToColumnMiddle();
         mob.setDeltaMovement(vx, dm.y, vz);
@@ -2270,6 +2270,7 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         }
         if (mob.onGround()) {
             BlockPos feet = mob.blockPosition();
+            if (clearUnderfoot(feet)) return;
             boolean ordinaryJump = mob.level().getBlockState(feet).canBeReplaced();
             // Look down before leaving the ground: the top of a jump is too short to turn the head in.
             if (!mob.placementAim().aimAtCell(ordinaryJump ? feet : feet.above())) {
@@ -2492,6 +2493,23 @@ public final class TrainRecoveryGoal extends Goal implements DescribableGoal {
         // this mark: that was written before the deck-height gate existed, and with the gate in
         // place a correctly-parked mob should not be timed out of a wait it is winning.)
         markProgress();
+    }
+
+    /**
+     * Break a carpet, mushroom or the like that the mob stands in. No block can go in its cell, and from so
+     * low a jump doesn't reach the cell above, so the mob would hop there for ever. Returns true if it did.
+     */
+    private boolean clearUnderfoot(BlockPos feet) {
+        if (!(mob.level() instanceof ServerLevel level) || !mobGriefingOn()) return false;
+        BlockState state = level.getBlockState(feet);
+        if (state.canBeReplaced() || BlockSourcePolicy.isProtectedTrackBlock(state) || !state.getFluidState().isEmpty()) {
+            return false;
+        }
+        VoxelShape shape = state.getCollisionShape(level, feet);
+        double height = shape.isEmpty() ? 0.0 : shape.max(Direction.Axis.Y);
+        if (!BoardingLeap.isLitter(height, state.getDestroySpeed(level, feet))) return false;
+        MiningMath.breakLikePlayer(level, feet, mob);
+        return true;
     }
 
     /** Speed along the track that eases the mob to the middle of the block it stands on. */
