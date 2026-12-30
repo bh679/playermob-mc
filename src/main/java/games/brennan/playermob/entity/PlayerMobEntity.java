@@ -2177,6 +2177,32 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         return !this.boarding && super.isPushable();
     }
 
+    /** True only inside {@link #boardByChoice}: the mob itself asked for the seat. Never saved. */
+    private boolean ridingByChoice;
+
+    /**
+     * Sits this mob in {@code vehicle} because its own behaviour wants to ride it. The only way
+     * into a boat or minecart short of forced seating: a vehicle that merely touches the mob is
+     * refused by {@link #canRide}.
+     *
+     * @return whether the mob is now riding {@code vehicle}
+     */
+    public boolean boardByChoice(Entity vehicle) {
+        this.ridingByChoice = true;
+        try {
+            return this.startRiding(vehicle);
+        } finally {
+            this.ridingByChoice = false;
+        }
+    }
+
+    /** Boats and minecarts skip players when they scoop mobs up; they skip PlayerMobs too. */
+    @Override
+    protected boolean canRide(Entity vehicle) {
+        return VehicleBoarding.mayRide(VehicleBoarding.isScoopingVehicle(vehicle), this.ridingByChoice)
+                && super.canRide(vehicle);
+    }
+
     /** True while actively leaping a Dungeon-Train group gap (see {@link #crossingGap}). */
     public boolean isCrossingGap() {
         return this.crossingGap;
