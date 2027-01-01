@@ -37,6 +37,10 @@ import java.util.EnumSet;
  * needs no code here: {@code PlayerMobEntity} opens any blocking door every tick while on a
  * train, whichever goal owns movement.</p>
  *
+ * <p><b>Gaps between carriage groups.</b> This goal only walks. Once the mob is in the last room
+ * before a gap, with a loved player beyond it, it steps aside for the catch-up
+ * {@link CrossGroupGapGoal} (same priority), and takes over again on the far side.</p>
+ *
  * <p><b>Who, and mutual love.</b> The loved one is {@link PlayerMobEntity#findFollowTarget()};
  * for a mutual mob-pair that helper hands the chase role to just one of them (the higher-UUID
  * mob) so the other leads — see {@link FollowLovedOnePolicy#leads}.</p>
@@ -79,7 +83,7 @@ public final class FollowLovedOneGoal extends Goal implements DescribableGoal {
             return false; // fight / get-back-aboard / mid-leap take precedence
         }
         LivingEntity candidate = mob.findFollowTarget();
-        if (candidate == null || !tooFarFrom(candidate)) {
+        if (candidate == null || !tooFarFrom(candidate) || LovedPlayerSeam.jumpIsNext(mob, candidate)) {
             scanCooldown = mob.reactTicks(ReactionChannel.MOVEMENT, IDLE_SCAN_COOLDOWN); // no one to chase right now — ease off the wide scan
             return false;
         }
@@ -96,6 +100,7 @@ public final class FollowLovedOneGoal extends Goal implements DescribableGoal {
             && !mob.isCrossingGap()
             && mob.feelingToward(loved) >= DispositionResolver.FEELING_LOVE
             && TrainConfinement.allowsTarget(mob, loved) // dropped if the loved one leaves the train
+            && !LovedPlayerSeam.jumpIsNext(mob, loved)   // walking ends at the gap: CrossGroupGapGoal jumps it
             && stillCatchingUp(loved);
     }
 
