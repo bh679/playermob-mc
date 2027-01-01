@@ -1163,7 +1163,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         this.goalSelector.addGoal(2, new FollowLovedOneGoal(this));
         // Following only walks straight at someone, so past a gap between carriage groups these two take
         // over: room to room, then the jump. Following steps aside until both ride the same group.
-        this.goalSelector.addGoal(2, AdvanceCarriageGoal.catchingUp(this, /* speed over holes */ 0.9));
+        this.goalSelector.addGoal(2, AdvanceCarriageGoal.catchingUp(this, /* speed */ 0.9));
         this.goalSelector.addGoal(2, CrossGroupGapGoal.catchingUp(this, /* speed */ 0.9));
         // Stay-near tether: keep the mob within its anchor's radius. Priority 2 like FollowLovedOne
         // so it preempts the own-tasks (raid 3 … stroll 8) that cause wandering, yet self-gates on

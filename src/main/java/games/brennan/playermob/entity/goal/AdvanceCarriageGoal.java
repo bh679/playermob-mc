@@ -2,7 +2,6 @@ package games.brennan.playermob.entity.goal;
 
 import games.brennan.playermob.entity.ReactionChannel;
 import games.brennan.playermob.compat.TrainConfinement;
-import games.brennan.playermob.entity.FollowLovedOnePolicy;
 import games.brennan.playermob.entity.PlayerMobEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.phys.Vec3;
@@ -34,7 +33,7 @@ import java.util.EnumSet;
  *
  * <p><b>Catch-up.</b> A second instance sits beside {@link FollowLovedOneGoal} at priority 2 and only
  * runs while a loved player is far away past a gap ({@link LovedPlayerSeam#shouldCatchUp}), so the mob
- * runs room to room toward them instead of looting on the way.</p>
+ * goes room to room toward them instead of looting on the way.</p>
  *
  * <p><b>Moving target.</b> The waypoint — the centre of the next room — is
  * re-resolved every tick via {@link TrainConfinement#nextCarriageTarget}, because
@@ -74,22 +73,18 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
     private Vec3 target;
 
     public AdvanceCarriageGoal(PlayerMobEntity mob, double moveSpeed) {
-        this(mob, moveSpeed, moveSpeed, false);
+        this(mob, moveSpeed, false);
     }
 
-    /**
-     * The instance that runs toward a loved player who is far ahead; see the class comment.
-     *
-     * @param moveSpeed the careful speed for getting over holes in the floor
-     */
+    /** The instance that heads for a loved player who is far ahead; see the class comment. */
     public static AdvanceCarriageGoal catchingUp(PlayerMobEntity mob, double moveSpeed) {
-        return new AdvanceCarriageGoal(mob, moveSpeed, FollowLovedOnePolicy.CATCH_UP_SPEED, true);
+        return new AdvanceCarriageGoal(mob, moveSpeed, true);
     }
 
-    private AdvanceCarriageGoal(PlayerMobEntity mob, double moveSpeed, double walkSpeed, boolean catchUpOnly) {
+    private AdvanceCarriageGoal(PlayerMobEntity mob, double moveSpeed, boolean catchUpOnly) {
         this.mob = mob;
         this.catchUpOnly = catchUpOnly;
-        this.mover = new CarriageMover(mob, "advance", walkSpeed, REPATH_INTERVAL);
+        this.mover = new CarriageMover(mob, "advance", moveSpeed, REPATH_INTERVAL);
         this.holeCrossing = new DeckHoleCrossing(mob, moveSpeed);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
