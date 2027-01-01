@@ -2029,9 +2029,9 @@
       "summary": "A player mob that loves you now jumps the gap between carriages to reach you, instead of stopping at the edge.",
       "highlights": [],
       "date": "2027-01-01",
-      "released": false,
-      "released_in": null,
-      "released_at": null
+      "released": true,
+      "released_in": "v0.167.0",
+      "released_at": "2027-01-01T10:41:08Z"
     }
   ]
 }
