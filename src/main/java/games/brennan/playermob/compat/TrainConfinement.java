@@ -201,6 +201,19 @@ public final class TrainConfinement {
         return dir < 0 ? self.getX() - far.maxX() : far.minX() - self.getX();
     }
 
+    /**
+     * Carriage lookups grow each group by {@code margin}, so at a seam narrower than that two groups
+     * both claim the same spot and the first one found wins. When {@code x} is outside the found
+     * group's own span, this is where to look again so that only a neighbour can answer: {@code x}
+     * pushed {@code margin} further out. Returns {@code x} itself when the found group really holds it. Pure.
+     */
+    public static double neighbourProbeX(double minX, double maxX, double x, double margin) {
+        if (x < minX) {
+            return x - margin;
+        }
+        return x > maxX ? x + margin : x;
+    }
+
     /** Distance from world-X {@code x} to {@code box}'s edge in direction {@code dir}. Pure. */
     public static double edgeDistance(TrainEnvironment.GroupBox box, double x, int dir) {
         return dir < 0 ? x - box.minX() : box.maxX() - x;

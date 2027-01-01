@@ -2,6 +2,7 @@ package games.brennan.playermob.entity.goal;
 
 import games.brennan.playermob.compat.TrainConfinement;
 import games.brennan.playermob.entity.PlayerMobEntity;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -194,11 +195,24 @@ final class GapLeap {
             closeInCooldown = CLOSE_IN_REPATH_TICKS;
             Vec3 edgePoint = TrainConfinement.ownEdgePoint(mob, dir, EDGE_INSET);
             if (edgePoint != null) {
-                mob.getNavigation().moveTo(edgePoint.x, edgePoint.y, edgePoint.z, speed);
+                walkToEdge(mob, edgePoint, speed);
             }
         }
         closingIn = true;
         return Approach.CLOSE_IN;
+    }
+
+    /**
+     * Path onto the edge block itself. A plain {@code moveTo} counts as arrived one block short, which
+     * can leave the mob up to two blocks from the edge: too far to launch, with nowhere left to walk.
+     */
+    private static void walkToEdge(PlayerMobEntity mob, Vec3 edgePoint, double speed) {
+        Path exact = mob.getNavigation().createPath(edgePoint.x, edgePoint.y, edgePoint.z, 0);
+        if (exact != null && exact.canReach()) {
+            mob.getNavigation().moveTo(exact, speed);
+        } else {
+            mob.getNavigation().moveTo(edgePoint.x, edgePoint.y, edgePoint.z, speed);
+        }
     }
 
     /** One approach tick's decision; see {@link #decide}. */

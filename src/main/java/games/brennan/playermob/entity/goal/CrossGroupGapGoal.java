@@ -31,6 +31,10 @@ import java.util.EnumSet;
  * {@link PlayerMobEntity#effectiveTrainMarchDir()}, so a mob crossing toward a player it loves aims
  * at the group nearest that player.</p>
  *
+ * <p><b>Catch-up.</b> A second instance sits beside {@link FollowLovedOneGoal} at priority 2 and only
+ * runs while a loved player is far away beyond the gap ({@link LovedPlayerSeam#shouldCatchUp}), so
+ * following can jump instead of waiting at the edge.</p>
+ *
  * <p>Off a train (always on Fabric/Forge, and on NeoForge without Dungeon Train)
  * {@link TrainConfinement#nextGroupTarget} is {@code null} and this goal never engages,
  * so behaviour is unchanged.</p>
@@ -47,6 +51,8 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
 
     private final PlayerMobEntity mob;
     private final double moveSpeed;
+    /** Only crosses to catch up with a loved player; see {@link LovedPlayerSeam#shouldCatchUp}. */
+    private final boolean catchUpOnly;
     private final GapLeap leap = new GapLeap();
 
     private final ScanCooldown scanCooldown = new ScanCooldown();
@@ -63,8 +69,18 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
     private Vec3 target;
 
     public CrossGroupGapGoal(PlayerMobEntity mob, double moveSpeed) {
+        this(mob, moveSpeed, false);
+    }
+
+    /** The instance that jumps toward a loved player who is far ahead; see the class comment. */
+    public static CrossGroupGapGoal catchingUp(PlayerMobEntity mob, double moveSpeed) {
+        return new CrossGroupGapGoal(mob, moveSpeed, true);
+    }
+
+    private CrossGroupGapGoal(PlayerMobEntity mob, double moveSpeed, boolean catchUpOnly) {
         this.mob = mob;
         this.moveSpeed = moveSpeed;
+        this.catchUpOnly = catchUpOnly;
         this.mover = new CarriageMover(mob, "cross-gap", moveSpeed, REPATH_INTERVAL);
         this.holeCrossing = new DeckHoleCrossing(mob, moveSpeed);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
@@ -92,6 +108,9 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
         if (mob.getTarget() != null) {
             return false; // combat preempts — recheck promptly once it's over
         }
+        if (catchUpOnly && !LovedPlayerSeam.shouldCatchUp(mob)) {
+            return false; // cheap without a loved player aboard
+        }
         int dir = mob.effectiveTrainMarchDir();
         if (dir == 0) {
             scanCooldown.arm(mob.tickCount, mob.reactTicks(ReactionChannel.MOVEMENT, EMPTY_SCAN_COOLDOWN)); // not latched yet, or a loved player shares our carriage (idle with them)
@@ -117,10 +136,10 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
         return true;
     }
 
-    /** A more urgent goal waits until a jump over a hole has landed; without steering the mob would drop into it. */
+    /** A more urgent goal waits until a jump, over a hole or the gap, has landed; without steering the mob would drop into it. */
     @Override
     public boolean isInterruptable() {
-        return !holeCrossing.isJumping();
+        return !holeCrossing.isJumping() && !leap.isLaunched();
     }
 
     @Override

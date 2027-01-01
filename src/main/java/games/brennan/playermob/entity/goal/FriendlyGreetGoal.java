@@ -107,6 +107,9 @@ public final class FriendlyGreetGoal extends Goal implements DescribableGoal {
         // On a train, greet only someone on the same train: walking toward a player beside the
         // track took the mob straight off the side of the deck (live-train fall diagnostics).
         if (!TrainConfinement.allowsTarget(mob, candidate)) return false;
+        // A loved player past a gap between carriage groups: cross first, then greet. Walking can't
+        // reach them, and bowing at the edge kept the mob from ever jumping over.
+        if (LovedPlayerSeam.separates(mob, candidate)) return false;
         // Mid-visit at a trader, a villager is someone it's shopping with, not greeting — bowing
         // to one would cut the visit short. A player can still pull it away.
         if (mob.isTrading() && candidate instanceof AbstractVillager) return false;
@@ -123,6 +126,7 @@ public final class FriendlyGreetGoal extends Goal implements DescribableGoal {
             && !fallenOff.mustReboard()
             && mob.reactionToward(friend) == Reaction.GREET
             && TrainConfinement.allowsTarget(mob, friend)
+            && !(phase == Phase.FOLLOW && LovedPlayerSeam.separates(mob, friend)) // a bow already begun is finished
             && mob.distanceTo(friend) <= range + 6.0;
     }
 

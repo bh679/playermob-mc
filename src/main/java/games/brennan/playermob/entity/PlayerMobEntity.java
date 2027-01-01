@@ -813,6 +813,8 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      */
     private int lovedMarchDir;
     private boolean hasLovedMarchOverride;
+    /** The loved player {@link #lovedMarchDir} points at, or null without a redirect. */
+    private Player lovedMarchPlayer;
     /** Re-scan cadence (ticks) for the loved-player march redirect; the march goals read the cache every tick. */
     /**
      * How long a neutral-reaction mob takes to round on whoever just hit it. Scaled by reaction
@@ -1159,6 +1161,10 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         // fights is then automatic: following parks the mob beside the loved one where the
         // target goals acquire foes. See FollowLovedOneGoal / FollowLovedOnePolicy.
         this.goalSelector.addGoal(2, new FollowLovedOneGoal(this));
+        // Following only walks straight at someone, so past a gap between carriage groups these two take
+        // over: room to room, then the jump. Following steps aside until both ride the same group.
+        this.goalSelector.addGoal(2, AdvanceCarriageGoal.catchingUp(this, /* speed */ 0.9));
+        this.goalSelector.addGoal(2, CrossGroupGapGoal.catchingUp(this, /* speed */ 0.9));
         // Stay-near tether: keep the mob within its anchor's radius. Priority 2 like FollowLovedOne
         // so it preempts the own-tasks (raid 3 … stroll 8) that cause wandering, yet self-gates on
         // "no target" (registered after the attack goal) so combat wins and the mob only walks back
@@ -1733,6 +1739,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
                 refreshLovedMarchOverride();
             }
         } else {
+            lovedMarchPlayer = null;
             hasLovedMarchOverride = false;   // off a train ⇒ no redirect (the march goals don't run here)
             setDigging(false);   // off a train ⇒ never mid-dig (the reflex that clears it doesn't run here)
             // Off a train, opening is handled by PlayerMobDoorGoal; this reflex adds the
@@ -2050,6 +2057,7 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
      * resumes its fixed march. Called on a throttle from {@link #customServerAiStep} while confined.
      */
     private void refreshLovedMarchOverride() {
+        lovedMarchPlayer = null;
         if (!PlayerMobConfig.trainFollowLovedPlayer()) {
             hasLovedMarchOverride = false;
             return;
@@ -2067,6 +2075,13 @@ public class PlayerMobEntity extends PathfinderMob implements CrossbowAttackMob,
         }
         lovedMarchDir = FollowLovedOnePolicy.marchDirectionToward(mine, theirs);
         hasLovedMarchOverride = true;
+        lovedMarchPlayer = loved;
+    }
+
+    /** The loved player this mob's train march is heading to, or {@code null} if it marches its own way. */
+    public Player lovedMarchPlayer() {
+        return hasLovedMarchOverride && lovedMarchPlayer != null && lovedMarchPlayer.isAlive()
+            ? lovedMarchPlayer : null;
     }
 
     /**

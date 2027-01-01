@@ -60,6 +60,15 @@ public final class FollowLovedOnePolicy {
         return carriagesApart > KEEP_CARRIAGES;
     }
 
+    /**
+     * On a train: march toward the loved player's carriage group right now, ahead of looting and
+     * exploring. Only when they are far enough to follow at all ({@link #followByCarriages}) and there
+     * is a gap between carriage groups on the way, which walking straight to them cannot cross.
+     */
+    public static boolean catchUpAcrossSeam(int carriagesApart, boolean seamBetween) {
+        return seamBetween && followByCarriages(carriagesApart);
+    }
+
     /** Off a train: begin following past {@link #FOLLOW_BLOCKS}. */
     public static boolean followByBlocks(double distance) {
         return distance > FOLLOW_BLOCKS;

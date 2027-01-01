@@ -31,6 +31,10 @@ import java.util.EnumSet;
  * its fixed march to travel with that player, and idles here ({@code dir == 0}) once it shares their
  * carriage.</p>
  *
+ * <p><b>Catch-up.</b> A second instance sits beside {@link FollowLovedOneGoal} at priority 2 and only
+ * runs while a loved player is far away past a gap ({@link LovedPlayerSeam#shouldCatchUp}), so the mob
+ * goes room to room toward them instead of looting on the way.</p>
+ *
  * <p><b>Moving target.</b> The waypoint — the centre of the next room — is
  * re-resolved every tick via {@link TrainConfinement#nextCarriageTarget}, because
  * the carriage is a moving Sable sub-level. Pathing reuses the same
@@ -56,7 +60,8 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
     private static final int BOUNDARY_COOLDOWN = 40;     // 2s at a group boundary (CrossGroupGapGoal leaps it)
 
     private final PlayerMobEntity mob;
-    private final double moveSpeed;
+    /** Only marches to catch up with a loved player; see {@link LovedPlayerSeam#shouldCatchUp}. */
+    private final boolean catchUpOnly;
 
     private final CarriageMover mover;
     private final DeckHoleCrossing holeCrossing;
@@ -68,8 +73,17 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
     private Vec3 target;
 
     public AdvanceCarriageGoal(PlayerMobEntity mob, double moveSpeed) {
+        this(mob, moveSpeed, false);
+    }
+
+    /** The instance that heads for a loved player who is far ahead; see the class comment. */
+    public static AdvanceCarriageGoal catchingUp(PlayerMobEntity mob, double moveSpeed) {
+        return new AdvanceCarriageGoal(mob, moveSpeed, true);
+    }
+
+    private AdvanceCarriageGoal(PlayerMobEntity mob, double moveSpeed, boolean catchUpOnly) {
         this.mob = mob;
-        this.moveSpeed = moveSpeed;
+        this.catchUpOnly = catchUpOnly;
         this.mover = new CarriageMover(mob, "advance", moveSpeed, REPATH_INTERVAL);
         this.holeCrossing = new DeckHoleCrossing(mob, moveSpeed);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
@@ -97,6 +111,9 @@ public final class AdvanceCarriageGoal extends Goal implements DescribableGoal {
         }
         if (mob.getTarget() != null) {
             return false; // combat preempts — recheck promptly once it's over
+        }
+        if (catchUpOnly && !LovedPlayerSeam.shouldCatchUp(mob)) {
+            return false; // cheap without a loved player aboard
         }
         int dir = mob.effectiveTrainMarchDir();
         if (dir == 0) {

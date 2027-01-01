@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
 
+import static games.brennan.playermob.entity.FollowLovedOnePolicy.catchUpAcrossSeam;
 import static games.brennan.playermob.entity.FollowLovedOnePolicy.followByBlocks;
 import static games.brennan.playermob.entity.FollowLovedOnePolicy.followByCarriages;
 import static games.brennan.playermob.entity.FollowLovedOnePolicy.keepByBlocks;
@@ -36,6 +37,14 @@ class FollowLovedOnePolicyTest {
         assertTrue(keepByCarriages(2));  // still closing the gap
         assertFalse(keepByCarriages(1)); // caught up → release to normal
         assertFalse(keepByCarriages(0));
+    }
+
+    @Test
+    void marchesAcrossASeamOnlyWhenFar() {
+        assertTrue(catchUpAcrossSeam(3, true));
+        assertFalse(catchUpAcrossSeam(3, false)); // same group: following walks straight there
+        assertFalse(catchUpAcrossSeam(2, true));  // close enough: the normal march crosses in its own time
+        assertFalse(catchUpAcrossSeam(0, true));
     }
 
     @Test

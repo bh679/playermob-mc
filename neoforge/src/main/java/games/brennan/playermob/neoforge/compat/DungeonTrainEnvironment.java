@@ -38,6 +38,7 @@ import games.brennan.playermob.compat.BridgeBlockFinder;
 import games.brennan.playermob.compat.DeckHole;
 import games.brennan.playermob.compat.DeckHoleFinder;
 import games.brennan.playermob.compat.PositionMemo;
+import games.brennan.playermob.compat.TrainConfinement;
 import games.brennan.playermob.compat.TrainEnvironment;
 import games.brennan.playermob.entity.goal.BoardingLeap;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -1581,8 +1582,28 @@ public final class DungeonTrainEnvironment implements TrainEnvironment {
         return c;
     }
 
-    /** The carriage whose current world box contains {@code (x,y,z)} (inflated by {@link #RIDE_MARGIN}). */
+    /**
+     * The carriage group at {@code (x,y,z)}. {@link #RIDE_MARGIN} is wider than the seam between two
+     * groups, so near one both match; the group that really spans {@code x} wins over its neighbour.
+     * Otherwise a mob at the lip counted as already across, and stopped there.
+     */
     private static Trains.Carriage carriageAtPos(ServerLevel level, double x, double y, double z) {
+        Trains.Carriage hit = carriageWithinMargin(level, x, y, z);
+        AABBdc bb = hit == null ? null : hit.ship().worldAABB();
+        if (bb == null) {
+            return hit;
+        }
+        double probeX = TrainConfinement.neighbourProbeX(bb.minX(), bb.maxX(), x, RIDE_MARGIN);
+        if (probeX == x) {
+            return hit;
+        }
+        Trains.Carriage neighbour = carriageWithinMargin(level, probeX, y, z);
+        AABBdc other = neighbour == null ? null : neighbour.ship().worldAABB();
+        return other != null && x >= other.minX() && x <= other.maxX() ? neighbour : hit;
+    }
+
+    /** The first carriage whose current world box contains {@code (x,y,z)} (inflated by {@link #RIDE_MARGIN}). */
+    private static Trains.Carriage carriageWithinMargin(ServerLevel level, double x, double y, double z) {
         CarriageLocator installed = locator;
         if (installed != null) {
             return installed.at(level, x, y, z, RIDE_MARGIN);

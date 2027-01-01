@@ -33,6 +33,18 @@ class TrainConfinementTest {
     }
 
     @Test
+    void probesPastTheWrongGroupAtASeam() {
+        // Groups 0..37 and 37.4..74.4, margin 1: x = 36.8 is inside both grown boxes.
+        assertEquals(35.8, TrainConfinement.neighbourProbeX(37.4, 74.4, 36.8, 1.0), 1e-9);
+        assertEquals(38.5, TrainConfinement.neighbourProbeX(0.0, 37.0, 37.5, 1.0), 1e-9);
+        // The far group's grown box starts at 36.4, so the probe is clear of it.
+        assertTrue(TrainConfinement.neighbourProbeX(37.4, 74.4, 36.8, 1.0) < 37.4 - 1.0);
+        // Really inside: no second look.
+        assertEquals(20.0, TrainConfinement.neighbourProbeX(0.0, 37.0, 20.0, 1.0), 0.0);
+        assertEquals(37.0, TrainConfinement.neighbourProbeX(0.0, 37.0, 37.0, 1.0), 0.0);
+    }
+
+    @Test
     void absentEnvironmentAllowsEverything() {
         TrainConfinement.install(TrainEnvironment.ABSENT);
         assertFalse(TrainConfinement.isConfined(null), "ABSENT means never confined");

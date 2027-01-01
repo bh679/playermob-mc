@@ -2020,6 +2020,18 @@
       "released": true,
       "released_in": "v0.166.0",
       "released_at": "2026-12-30T16:21:15Z"
+    },
+    {
+      "id": "follow-across-carriage-gaps",
+      "version": "0.167.0",
+      "type": "fix",
+      "title": "Friends jump across to you",
+      "summary": "A player mob that loves you now jumps the gap between carriages to reach you, instead of stopping at the edge.",
+      "highlights": [],
+      "date": "2027-01-01",
+      "released": false,
+      "released_in": null,
+      "released_at": null
     }
   ]
 }
