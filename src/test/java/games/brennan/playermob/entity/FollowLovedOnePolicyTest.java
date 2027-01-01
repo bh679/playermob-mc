@@ -40,9 +40,9 @@ class FollowLovedOnePolicyTest {
     }
 
     @Test
-    void jumpsTheSeamOnlyWhenFarAndWalkingIsDone() {
+    void marchesAcrossASeamOnlyWhenFar() {
         assertTrue(catchUpAcrossSeam(3, true));
-        assertFalse(catchUpAcrossSeam(3, false)); // still rooms to walk: following does that
+        assertFalse(catchUpAcrossSeam(3, false)); // same group: following walks straight there
         assertFalse(catchUpAcrossSeam(2, true));  // close enough: the normal march crosses in its own time
         assertFalse(catchUpAcrossSeam(0, true));
     }

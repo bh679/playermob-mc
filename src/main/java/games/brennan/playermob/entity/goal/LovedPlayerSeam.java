@@ -11,9 +11,9 @@ import net.minecraft.world.entity.player.Player;
 
 /**
  * Reads the train for the two seam rules in {@link FollowLovedOnePolicy}: is a player this mob loves
- * on the other side of a gap between carriage groups, and is jumping it the next step toward them?
+ * on the other side of a gap between carriage groups, and should it drop everything to get there?
  *
- * <p>Only {@link CrossGroupGapGoal} can jump a seam. {@link FollowLovedOneGoal} and
+ * <p>Only {@link AdvanceCarriageGoal} and {@link CrossGroupGapGoal} can cover that ground. {@link FollowLovedOneGoal} and
  * {@link FriendlyGreetGoal} outrank the normal march and only walk, so without these rules they held
  * a mob at the edge for as long as the player stood beyond it.</p>
  */
@@ -38,18 +38,15 @@ final class LovedPlayerSeam {
     }
 
     /**
-     * The mob has walked as far as its own group goes toward {@code loved}: the jump is next. Only for
-     * the player the march is heading to, so the goal that jumps goes the same way.
+     * {@link #separates}, for the loved player the train march is heading to. Following stands aside
+     * then: a path straight to someone past the gap leads nowhere, while the march goals walk room to
+     * room and jump.
      */
-    static boolean jumpIsNext(PlayerMobEntity mob, LivingEntity loved) {
-        if (loved == null || loved != mob.lovedMarchPlayer() || !separates(mob, loved)) {
-            return false;
-        }
-        int dir = mob.effectiveTrainMarchDir();
-        return dir != 0 && TrainConfinement.nextCarriageTarget(mob, dir) == null;
+    static boolean marchReaches(PlayerMobEntity mob, LivingEntity loved) {
+        return loved != null && loved == mob.lovedMarchPlayer() && separates(mob, loved);
     }
 
-    /** {@link #jumpIsNext}, for a loved player far enough away to be worth dropping everything for. */
+    /** {@link #marchReaches}, for a player far enough away to be worth dropping everything for. */
     static boolean shouldCatchUp(PlayerMobEntity mob) {
         Player loved = mob.lovedMarchPlayer();
         if (loved == null) {
@@ -58,6 +55,6 @@ final class LovedPlayerSeam {
         int mine = TrainConfinement.carriageIndex(mob);
         int theirs = TrainConfinement.carriageIndex(loved);
         boolean known = mine != TrainConfinement.NO_CARRIAGE && theirs != TrainConfinement.NO_CARRIAGE;
-        return known && FollowLovedOnePolicy.catchUpAcrossSeam(Math.abs(mine - theirs), jumpIsNext(mob, loved));
+        return known && FollowLovedOnePolicy.catchUpAcrossSeam(Math.abs(mine - theirs), marchReaches(mob, loved));
     }
 }

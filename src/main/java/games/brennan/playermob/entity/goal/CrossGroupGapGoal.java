@@ -109,7 +109,7 @@ public final class CrossGroupGapGoal extends Goal implements DescribableGoal {
             return false; // combat preempts — recheck promptly once it's over
         }
         if (catchUpOnly && !LovedPlayerSeam.shouldCatchUp(mob)) {
-            return false; // cheap without a loved player aboard, and following waits on this answer
+            return false; // cheap without a loved player aboard
         }
         int dir = mob.effectiveTrainMarchDir();
         if (dir == 0) {
